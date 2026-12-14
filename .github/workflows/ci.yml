@@ -140,6 +140,7 @@ jobs:
           JWT_SECRET: test-secret-for-ci-only
           NODE_ENV: test
           PORT: 5001
+          FRONTEND_URL: http://127.0.0.1:3000
 
       - name: Wait for Backend Ready
         run: |

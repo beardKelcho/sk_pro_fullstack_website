@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 env:
-  NODE_VERSION: '20.x'
+  NODE_VERSION: '24.x'
 
 jobs:
   build:
@@ -33,6 +33,9 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # The default also requests the obsolete "tools" package.
+          packages: 'platform-tools'
 
       - name: Install Android SDK Platform 36
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
@@ -49,7 +52,7 @@ jobs:
 
       - name: Install Client Dependencies
         working-directory: ./client
-        run: npm install --legacy-peer-deps
+        run: npm ci --legacy-peer-deps
 
       - name: Build Next.js Application
         working-directory: ./client

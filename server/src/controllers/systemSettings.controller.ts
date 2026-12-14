@@ -100,7 +100,7 @@ export const updateSetting = async (req: Request, res: Response) => {
                 updatedBy: userId,
             },
             {
-                new: true,
+                returnDocument: 'after',
                 upsert: true,
                 runValidators: true,
             }
@@ -138,7 +138,7 @@ export const toggleMaintenanceMode = async (req: Request, res: Response) => {
                 updatedBy: userId,
             },
             {
-                new: true,
+                returnDocument: 'after',
                 upsert: true,
             }
         );

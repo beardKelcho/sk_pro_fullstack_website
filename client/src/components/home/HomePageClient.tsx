@@ -1,5 +1,6 @@
 'use client';
 
+import { unwrapHeroContent } from '@/utils/heroContent';
 import { useEffect, useMemo, useState } from 'react';
 import BackgroundVideo from '@/components/layout/BackgroundVideo';
 import Hero from '@/components/home/Hero';
@@ -36,18 +37,6 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const isSiteContentResponse = (value: unknown): value is PublicSiteContentResponse =>
   isRecord(value);
-
-const unwrapHeroContent = (value: SiteContent['hero']) => {
-  if (!value || typeof value !== 'object') {
-    return undefined;
-  }
-
-  if ('data' in value && value.data && typeof value.data === 'object') {
-    return value.data as HeroContent;
-  }
-
-  return value as HeroContent;
-};
 
 const getPublicApiBaseUrl = () => {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
@@ -131,7 +120,7 @@ const mergeSiteContent = (initialContent: SiteContent, payload: unknown): SiteCo
   if (!Array.isArray(payload)) {
     const dataObj = payload;
     if (isSiteContentResponse(dataObj) && dataObj.hero) {
-      mergedContent.hero = { data: dataObj.hero } as SiteContent['hero'];
+      mergedContent.hero = unwrapHeroContent(dataObj.hero);
     }
     if (dataObj.about) mergedContent.about = dataObj.about;
     if (dataObj.services) mergedContent.services = dataObj.services;
@@ -143,7 +132,7 @@ const mergeSiteContent = (initialContent: SiteContent, payload: unknown): SiteCo
     const sectionPayload = item.data || item.content;
     if (!sectionPayload) return;
 
-    if (item.section === 'hero') mergedContent.hero = { data: sectionPayload as HeroContent } as SiteContent['hero'];
+    if (item.section === 'hero') mergedContent.hero = unwrapHeroContent(sectionPayload as HeroContent);
     else if (item.section === 'about') mergedContent.about = sectionPayload as AboutContent;
     else if (item.section === 'services' || item.section === 'services-equipment') mergedContent.services = sectionPayload as SiteContent['services'];
     else if (item.section === 'contact') mergedContent.contact = sectionPayload as ContactContent;

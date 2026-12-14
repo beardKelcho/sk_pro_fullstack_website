@@ -56,7 +56,7 @@ export default function AdminLayout({
   // Real-time (SSE): notifications/presence (admin panel)
   React.useEffect(() => {
     // Hook her render'da çalışmalı; login sayfalarında SSE'yi sadece no-op yapıyoruz
-    if (normalizedPathname === '/admin/login' || normalizedPathname === '/admin') return;
+    if (['/admin/login', '/admin', '/admin/forgot-password', '/admin/reset-password'].includes(normalizedPathname)) return;
 
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001/api';
     let cancelled = false;
@@ -99,7 +99,7 @@ export default function AdminLayout({
   }, [normalizedPathname]);
 
   // Login sayfası için farklı layout gösterme - ProtectedRoute kullanma
-  if (normalizedPathname === '/admin/login' || normalizedPathname === '/admin') {
+  if (['/admin/login', '/admin', '/admin/forgot-password', '/admin/reset-password'].includes(normalizedPathname)) {
     return (
       <Providers>
         <main className={`min-h-screen bg-gray-50 dark:bg-gray-900 font-sans`}>

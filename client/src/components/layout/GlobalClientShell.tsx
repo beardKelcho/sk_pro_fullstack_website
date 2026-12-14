@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { useEffect } from 'react';
 import AdminShortcut from '@/components/admin/AdminShortcut';
 import PublicMaintenanceGate from '@/components/layout/PublicMaintenanceGate';
 
@@ -11,6 +12,13 @@ interface GlobalClientShellProps {
 }
 
 export default function GlobalClientShell({ analyticsId }: GlobalClientShellProps) {
+  useEffect(() => {
+    const isNative = 'Capacitor' in window || navigator.userAgent.includes('Electron');
+    if (isNative && ['/', '/index.html', ''].includes(window.location.pathname)) {
+      window.location.replace('/admin/login/');
+    }
+  }, []);
+
   return (
     <>
       <PublicMaintenanceGate />

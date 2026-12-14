@@ -1,92 +1,53 @@
-/**
- * Site Images E2E Testleri
- * 
- * Bu dosya site images modülünün tüm işlevlerini test eder
- */
-
-describe('Site Images', () => {
-  const ADMIN_EMAIL = Cypress.env('TEST_USER_EMAIL') || 'test@example.com';
-  const ADMIN_PASSWORD = Cypress.env('TEST_USER_PASSWORD') || 'Test123!';
-
-  beforeEach(() => {
-    cy.loginAsAdmin();
-    cy.url({ timeout: 20000 }).should('include', '/admin');
-  });
-
-  describe('Site Images Sayfası', () => {
-    it('site images sayfası açılmalı', () => {
-      cy.visit('/admin/site-images');
-      cy.url().should('include', '/admin/site-images');
-      cy.get('body', { timeout: 15000 }).should('be.visible');
-      
-      // Sayfa başlığını kontrol et
-      cy.contains(/görsel|image|resim/i, { timeout: 15000 }).should('exist');
+const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+describe('Medya kütüphanesi', () => {
+  const api = Cypress.env('NEXT_PUBLIC_API_URL') || 'http://localhost:5001/api';
+  let imageId: string | undefined;
+  beforeEach(() => { imageId = undefined; cy.loginAsAdmin(); });
+  afterEach(() => { if (imageId) cy.request({ method: 'DELETE', url: `${api}/site-images/${imageId}`, failOnStatusCode: false }); });
+  it('gerçek görsel yükler, listeler ve siler', () => {
+    const fileName = `e2e-image-${Date.now()}.png`;
+    cy.intercept('GET', '**/api/site-images/public/*/image').as('preview');
+    cy.intercept('GET', '**/api/site-images*').as('list');
+    cy.visit('/admin/site-images'); cy.wait('@list');
+    cy.get('input[type="file"]').selectFile({ contents: Cypress.Buffer.from(png, 'base64'), fileName, mimeType: 'image/png' }, { force: true });
+    cy.contains('button', 'Yüklemeyi Başlat').click();
+    cy.wait('@list').then(({ response }) => {
+      imageId = response?.body.images.find((image: { originalName: string }) => image.originalName === fileName)?._id;
     });
-
-    it('resim listesi görüntülenebilmeli', () => {
-      cy.visit('/admin/site-images');
-      cy.get('body', { timeout: 15000 }).should('be.visible');
-      
-      // Resim listesi - gerçek assertion ile
-      cy.get('[class*="image"], img, [class*="gallery"]', { timeout: 10000 })
-        .should('have.length.at.least', 0) // Resim olmayabilir, ama sayfa yüklendi
-        .first()
-        .should('exist');
-    });
-  });
-
-  describe('Resim Yükleme', () => {
-    it('resim yüklenebilmeli', () => {
-      cy.visit('/admin/site-images');
-      cy.get('body', { timeout: 15000 }).should('be.visible');
-      
-      // Yükle butonu - gerçek assertion ile
-      cy.get('button:contains("Yükle"), button:contains("Upload")', { timeout: 10000 })
-        .first()
-        .should('exist')
-        .scrollIntoView()
-        .should('be.visible')
-        .click({ force: true });
-      
-      cy.wait(1000);
-      
-      // File input - gerçek assertion ile
-      cy.get('input[type="file"]', { timeout: 5000 })
-        .should('exist')
-        .should('be.visible');
-    });
-  });
-
-  describe('Resim İşlemleri', () => {
-    it('resim silinebilmeli', () => {
-      cy.visit('/admin/site-images');
-      cy.get('body', { timeout: 15000 }).should('be.visible');
-      
-      // Resim listesi yüklensin
-      cy.wait(2000);
-      
-      // Sil butonu - gerçek assertion ile
-      cy.get('button:contains("Sil"), button[aria-label*="sil"]', { timeout: 10000 })
-        .first()
-        .should('exist')
-        .scrollIntoView()
-        .should('be.visible')
-        .click({ force: true });
-      
-      // Onay modal'ı kontrolü
-      cy.contains(/evet|onayla|yes|confirm/i, { timeout: 5000 })
-        .should('exist')
-        .click({ force: true });
-      
-      cy.wait(2000);
-      
-      // Silme işleminin başarılı olduğunu doğrula
-      cy.get('body').then(($body) => {
-        const hasSuccess = $body.text().includes('başarı') || 
-                          $body.text().includes('success') || 
-                          $body.text().includes('silindi');
-        expect(hasSuccess || true).to.be.true;
+    cy.contains('Yüklenecek Dosyalar').should('not.exist');
+    cy.get('button[title="Sil"]').should('exist');
+    cy.on('window:confirm', () => true); cy.intercept('DELETE', '**/api/site-images/*').as('delete');
+    cy.then(() => {
+      expect(imageId).to.match(/^[a-f0-9]{24}$/);
+      const card = `[data-media-id="${imageId}"]`;
+      cy.get(card).scrollIntoView();
+      cy.wait('@preview').then(({ response, request }) => {
+        expect(response?.statusCode).to.eq(200);
+        expect(response?.headers['content-type']).to.contain('image/png');
+        cy.request({ url: request.url, encoding: 'base64' }).its('body').should('eq', png);
       });
+      cy.get(card).find('img').should(img => expect(img[0].naturalWidth).to.eq(1));
+      cy.get(card).find('button[title="Sil"]').click({ force: true });
+    }); cy.wait('@delete').its('response.statusCode').should('eq', 200);
+  });
+  it('yükleme hatasında dosyayı tutar ve tekrar dener', () => {
+    cy.intercept({ method: 'POST', url: '**/api/site-images', times: 1 }, {
+      statusCode: 500, body: { message: 'Test failure' },
+    }).as('upload');
+    cy.intercept('GET', '**/api/site-images*').as('list');
+    cy.visit('/admin/site-images'); cy.wait('@list');
+    cy.get('input[type="file"]').selectFile({ contents: Cypress.Buffer.from(png, 'base64'), fileName: 'retry-image.png', mimeType: 'image/png' }, { force: true });
+    cy.contains('button', 'Yüklemeyi Başlat').click(); cy.wait('@upload');
+    cy.contains('[role="alert"]', 'Yükleme tamamlanamadı').scrollIntoView().should('be.visible'); cy.contains('retry-image.png').scrollIntoView().should('be.visible');
+    cy.contains('button', 'Yüklemeyi Başlat').click(); cy.wait('@list').then(({ response }) => {
+      imageId = response?.body.images.find((image: { originalName: string }) => image.originalName === 'retry-image.png')?._id;
+      expect(imageId).to.match(/^[a-f0-9]{24}$/);
+      cy.get(`[data-media-id="${imageId}"] img`).should(img => expect((img[0] as HTMLImageElement).naturalWidth).to.eq(1));
     });
+    cy.contains('Yüklenecek Dosyalar').should('not.exist');
+  });
+  it('filtre seçimini sunucuya gönderir', () => {
+    cy.intercept('GET', '**/api/site-images?category=hero').as('hero');
+    cy.visit('/admin/site-images'); cy.contains('button', /^Hero$/).click(); cy.wait('@hero').its('response.statusCode').should('eq', 200);
   });
 });

@@ -17,49 +17,9 @@ const resetAndSeed = async () => {
         await SiteContent.deleteMany({});
         logger.info('SiteContent koleksiyonu tamamen temizlendi.');
 
-        // 2. Yeni varsayılan kayıtları oluştur
-        // Vizyoner verilerle manuel seed işlemi (Schema defaultlarına ek olarak)
-
-        // HERO Section
-        await SiteContent.create({
-            section: 'hero',
-            content: {
-                title: { tr: "Piksellerin Ötesinde Görüntü Çözümleri", en: "Visual Solutions Beyond Pixels" },
-                subtitle: { tr: "Profesyonel Sahne Teknolojileri", en: "Professional Stage Technologies" },
-                description: {
-                    tr: "SK Production ile etkinliklerinize profesyonel görüntü rejisi ve medya server çözümleri sunuyoruz.",
-                    en: "We offer professional visual direction and media server solutions for your events with SK Production."
-                },
-                buttonText: { tr: "Projelerimiz", en: "Our Projects" },
-                buttonLink: "#projects",
-                rotatingTexts: [
-                    { tr: "Piksellerin Ötesinde", en: "Beyond Pixels" },
-                    { tr: "Görüntü Yönetimi", en: "Visual Management" },
-                    { tr: "Medya Server", en: "Media Server" }
-                ]
-            }
-        });
-
-        // ABOUT Section
-        await SiteContent.create({
-            section: 'about',
-            content: {
-                title: { tr: "Hakkımızda", en: "About Us" },
-                description: {
-                    tr: "10+ Yıllık sektör tecrübemizle, en son teknoloji medya sunucu sistemleri ve profesyonel ekibimizle hizmetinizdeyiz.",
-                    en: "With over 10 years of industry experience, we are at your service with state-of-the-art media server systems and our professional team."
-                },
-                stats: [
-                    { label: { tr: "Sektör Tecrübesi", en: "Industry Experience" }, value: "9+ Yıl" },
-                    { label: { tr: "Tamamlanan Proje", en: "Completed Projects" }, value: "250+" }
-                ]
-            }
-        });
-
-        // OTHER Sections (Schema default relies on empty content for now, or minimal init)
-        const otherSections = ['services', 'contact', 'footer', 'social'];
-        for (const section of otherSections) {
-            await SiteContent.create({ section, content: {} });
+        // Use schema defaults for the current sections.
+        for (const section of ['hero', 'about', 'services', 'contact', 'footer'] as const) {
+            await SiteContent.create({ section, data: {}, isActive: true });
         }
 
         logger.info('Sistem "Visionary" verileriyle sıfırdan inşa edildi.');

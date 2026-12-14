@@ -20,13 +20,8 @@ export class ScanController {
                 equipment = await Equipment.findById(code);
             }
 
-            // If not found by ID, search by serialNumber or other identifiers if QR code maps to them?
-            // User request says "Gelen QR koda (string) veya ID'ye göre Equipment tablosunda arama yap."
-            if (!equipment) {
-                // If QR code logic uses serialNumber or a generic 'code' field on Equipment?
-                // Equipment model check needed. Assuming serialNumber for now as backup.
-                equipment = await Equipment.findOne({ serialNumber: code });
-            }
+            if (!equipment) equipment = await Equipment.findOne({ qrCode: code });
+            if (!equipment) equipment = await Equipment.findOne({ serialNumber: code });
 
             if (!equipment) {
                 throw new AppError('Ekipman bulunamadı', 404);

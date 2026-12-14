@@ -1,6 +1,8 @@
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
+import Constants from 'expo-constants';
 import { Platform } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
 import { http } from '../api/http';
 
 // Notification handler configuration
@@ -47,14 +49,15 @@ export const getExpoPushToken = async (): Promise<string | null> => {
       return null;
     }
 
+    if (Platform.OS === 'android') await Notifications.setNotificationChannelAsync('default', { name: 'Bildirimler', importance: Notifications.AndroidImportance.MAX });
     const hasPermission = await requestPermissions();
     if (!hasPermission) {
       return null;
     }
 
-    // Expo project ID app.json'da tanımlı olmalı veya environment variable'dan alınmalı
-    // Şimdilik undefined bırakıyoruz, Expo otomatik algılayacak
-    const tokenData = await Notifications.getExpoPushTokenAsync();
+    const projectId = Constants.expoConfig?.extra?.eas?.projectId || Constants.easConfig?.projectId;
+    if (!projectId) throw new Error('Expo EAS projectId yapılandırılmamış');
+    const tokenData = await Notifications.getExpoPushTokenAsync({ projectId });
 
     return tokenData.data;
   } catch (error) {
@@ -64,22 +67,23 @@ export const getExpoPushToken = async (): Promise<string | null> => {
 };
 
 /**
- * Push token'ı backend'e kaydet
+ * Yalnızca bu cihazın aboneliğini kaldır
  */
+export const unregisterPushToken = async () => {
+  const token = await SecureStore.getItemAsync('skprod.pushEndpoint');
+  if (!token) return;
+  await http.post('/push/unsubscribe', { endpoint: token }, { timeout: 4000 });
+  await SecureStore.deleteItemAsync('skprod.pushEndpoint');
+};
+
 export const registerPushToken = async (token: string): Promise<boolean> => {
   try {
-    // Backend'de mobile push token için endpoint eklenmeli
-    // Şimdilik mevcut /api/push/subscribe endpoint'ini kullanabiliriz
-    // ama Expo push token formatı farklı olduğu için backend'de düzenleme gerekebilir
     await http.post('/push/subscribe', {
-      endpoint: token, // Expo push token endpoint olarak kullanılabilir
-      keys: {
-        p256dh: '', // Expo için gerekli değil
-        auth: '', // Expo için gerekli değil
-      },
+      endpoint: token,
       platform: Platform.OS,
       type: 'expo',
     });
+    await SecureStore.setItemAsync('skprod.pushEndpoint', token);
     return true;
   } catch (error) {
     console.error('Push token kaydetme hatası:', error);

@@ -1,3 +1,4 @@
+import { dayBoundary } from '@/utils/dateRange';
 import apiClient from '@/services/api/axios';
 import { useQuery } from '@tanstack/react-query';
 
@@ -9,9 +10,9 @@ export interface AuditLog {
     email: string;
     role?: string;
   };
-  action: 'CREATE' | 'UPDATE' | 'DELETE' | 'VIEW' | 'EXPORT' | 'LOGIN' | 'LOGOUT' | 'PERMISSION_CHANGE';
-  resource: 'Equipment' | 'Project' | 'Task' | 'User' | 'Client' | 'Maintenance' | 'SiteImage' | 'SiteContent' | 'QRCode' | 'Notification' | 'System';
-  resourceId: string;
+  action: 'CREATE' | 'UPDATE' | 'DELETE' | 'VIEW' | 'EXPORT' | 'IMPORT' | 'LOGIN' | 'LOGOUT' | 'PERMISSION_CHANGE';
+  resource: 'Equipment' | 'Project' | 'Task' | 'User' | 'Client' | 'Maintenance' | 'SiteImage' | 'SiteContent' | 'QRCode' | 'Notification' | 'System' | 'ReportSchedule' | 'Session' | 'SavedSearch' | 'PushSubscription' | 'NotificationSettings' | 'Widget';
+  resourceId?: string;
   changes?: Array<{
     field: string;
     oldValue: any;
@@ -53,8 +54,8 @@ export const getAuditLogs = async (filters?: AuditLogFilters): Promise<AuditLogR
   if (filters?.resource) params.append('resource', filters.resource);
   if (filters?.resourceId) params.append('resourceId', filters.resourceId);
   if (filters?.action) params.append('action', filters.action);
-  if (filters?.startDate) params.append('startDate', filters.startDate);
-  if (filters?.endDate) params.append('endDate', filters.endDate);
+  if (filters?.startDate) params.append('startDate', dayBoundary(filters.startDate));
+  if (filters?.endDate) params.append('endDate', dayBoundary(filters.endDate, true));
   if (filters?.page) params.append('page', String(filters.page));
   if (filters?.limit) params.append('limit', String(filters.limit));
 

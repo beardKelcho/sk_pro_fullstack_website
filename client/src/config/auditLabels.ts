@@ -1,0 +1,31 @@
+export const actionLabels: Record<string, string> = {
+  'CREATE': 'Oluşturuldu',
+  'UPDATE': 'Güncellendi',
+  'DELETE': 'Silindi',
+  'VIEW': 'Görüntülendi',
+  'IMPORT': 'İçe Aktarıldı',
+  'EXPORT': 'Dışa Aktarıldı',
+  'LOGIN': 'Giriş Yapıldı',
+  'LOGOUT': 'Çıkış Yapıldı',
+  'PERMISSION_CHANGE': 'Yetki Değiştirildi',
+};
+
+export const resourceLabels: Record<string, string> = {
+  'Equipment': 'Ekipman',
+  'Project': 'Proje',
+  'Task': 'Görev',
+  'User': 'Kullanıcı',
+  'Client': 'Müşteri',
+  'Maintenance': 'Bakım',
+  'SiteImage': 'Site Resmi',
+  'SiteContent': 'Site İçeriği',
+  'QRCode': 'QR Kod',
+  'Notification': 'Bildirim',
+  'ReportSchedule': 'Rapor Zamanlaması',
+  'SavedSearch': 'Kayıtlı Arama',
+  'Session': 'Oturum',
+  'Widget': 'Pano Bileşeni',
+  'NotificationSettings': 'Bildirim Ayarları',
+  'PushSubscription': 'Bildirim Aboneliği',
+  'System': 'Sistem',
+};

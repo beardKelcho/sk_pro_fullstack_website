@@ -43,7 +43,7 @@ export class UploadController {
             }
 
             const fileType = (req.body.type || req.query.type || 'general') as string;
-            const result = await uploadService.uploadFile(req.file, fileType, req.user?.id);
+            const result = await uploadService.uploadFile(req.file, fileType, req.user?.id, true);
 
             res.status(200).json({
                 success: true,
@@ -73,7 +73,7 @@ export class UploadController {
             const fileType = (req.body.type || req.query.type || 'general') as string;
             const files = await Promise.all(
                 (req.files as Express.Multer.File[]).map((file) =>
-                    uploadService.uploadFile(file, fileType, req.user?.id)
+                    uploadService.uploadFile(file, fileType, req.user?.id, true)
                 )
             );
 
@@ -100,7 +100,7 @@ export class UploadController {
             const { filename } = req.params;
             const fileType = (req.query.type as string) || 'general';
 
-            await uploadService.deleteFile(filename, fileType, req.user?.id);
+            await uploadService.deleteManagedFile(filename, fileType, req.user?.id);
 
             res.status(200).json({
                 success: true,
@@ -111,6 +111,9 @@ export class UploadController {
 
             const errorMessage = error instanceof Error ? (error as Error).message : 'Unknown error';
 
+            if (errorMessage === 'Site görselini medya kütüphanesinden silin') {
+                return res.status(409).json({ success: false, message: errorMessage });
+            }
             if (errorMessage === 'File not found') {
                 return res.status(404).json({
                     success: false,

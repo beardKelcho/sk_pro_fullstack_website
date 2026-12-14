@@ -5,6 +5,12 @@ import React, { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
+import { getAllProjects } from '@/services/projectService';
+import { getAuditLogs } from '@/services/auditLogService';
+import { actionLabels, resourceLabels } from '@/config/auditLabels';
+import { hasPermission, Permission } from '@/config/permissionCore';
+import { getStoredUserPermissions, getStoredUserRole } from '@/utils/authStorage';
 import logger from '@/utils/logger';
 
 const ChangePasswordModal = dynamic(() => import('@/components/admin/ChangePasswordModal'), {
@@ -28,9 +34,8 @@ interface User {
   status: 'Aktif' | 'Pasif';
   avatar?: string;
   phone?: string;
-  lastActive?: string;
+  updatedAt?: string;
   joinDate?: string;
-  projects?: string[];
   bio?: string;
   skills?: string[];
   address?: string;
@@ -60,6 +65,51 @@ const formatDate = (dateString?: string) => {
   return new Date(dateString).toLocaleDateString('tr-TR', options);
 };
 
+function UserProjects({ userId }: { userId: string }) {
+  const [page, setPage] = useState(1);
+  const projects = useQuery({
+    queryKey: ['projects', 'teamMember', userId, page],
+    queryFn: () => getAllProjects({ teamMember: userId, page, limit: 12, dateScope: 'all' }),
+  });
+  if (projects.isPending) return <p>Projeler yükleniyor…</p>;
+  if (projects.isError) return <button onClick={() => projects.refetch()}>Projeler yüklenemedi. Tekrar dene</button>;
+  return (
+    <>
+      {projects.data.total === 0 && <p>Bu kullanıcı henüz hiçbir projeye atanmamış.</p>}
+      <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+        {projects.data.projects.map(project => (
+          <li key={project._id || project.id} className="rounded-lg border p-4">
+            <Link className="font-medium text-blue-600 dark:text-blue-300 hover:underline"
+              href={`/admin/projects/view?id=${project._id || project.id}`}>{project.name}</Link>
+            <p className="text-sm">{formatDate(project.startDate)}</p>
+          </li>
+        ))}
+      </ul>
+      {projects.data.totalPages > 1 && <div className="mt-4 flex gap-4">
+        <button disabled={page <= 1} onClick={() => setPage(page - 1)}>Önceki</button>
+        <span>{page} / {projects.data.totalPages}</span>
+        <button disabled={page >= projects.data.totalPages} onClick={() => setPage(page + 1)}>Sonraki</button>
+      </div>}
+    </>
+  );
+}
+
+function UserActivity({ userId }: { userId: string }) {
+  const logs = useQuery({
+    queryKey: ['auditLogs', 'user', userId],
+    queryFn: () => getAuditLogs({ user: userId, limit: 20 }),
+  });
+  if (logs.isPending) return <p>Aktiviteler yükleniyor…</p>;
+  if (logs.isError) return <button onClick={() => logs.refetch()}>Aktiviteler yüklenemedi. Tekrar dene</button>;
+  if (!logs.data.logs.length) return <p>Bu kullanıcı için kayıtlı aktivite yok.</p>;
+  return <ul className="divide-y dark:divide-gray-700">
+    {logs.data.logs.map(log => <li key={log._id} className="py-3">
+      <p>{actionLabels[log.action] || log.action} · {resourceLabels[log.resource] || log.resource}</p>
+      <time dateTime={log.createdAt} className="text-sm">{formatDate(log.createdAt)}</time>
+    </li>)}
+  </ul>;
+}
+
 // Kullanıcı görüntüleme bileşeni
 function ViewUserContent() {
   const searchParams = useSearchParams();
@@ -70,10 +120,15 @@ function ViewUserContent() {
   const [activeSection, setActiveSection] = useState<'profile' | 'projects' | 'activity'>('profile');
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   
+  const canViewProjects = hasPermission(getStoredUserRole(), Permission.PROJECT_VIEW, getStoredUserPermissions());
+  const canViewLogs = hasPermission(getStoredUserRole(), Permission.VIEW_AUDIT_LOGS, getStoredUserPermissions());
+
   // Kullanıcı verilerini yükleme
   useEffect(() => {
     const fetchUser = async () => {
       setLoading(true);
+      setUser(null);
+      setActiveSection('profile');
       try {
         const { getUserById, mapBackendRoleToFrontend } = await loadUserService();
         const userData = await getUserById(userId);
@@ -84,11 +139,16 @@ function ViewUserContent() {
           name: userData.name,
           email: userData.email,
           role: mapBackendRoleToFrontend(userData.role) as 'Admin' | 'Firma Sahibi' | 'Proje Yöneticisi' | 'Depo Sorumlusu' | 'Teknisyen',
-          department: '',
+          department: userData.department,
           status: (userData.isActive ? 'Aktif' : 'Pasif') as 'Aktif' | 'Pasif',
           avatar: userData.name?.substring(0, 2).toUpperCase() || '',
-          phone: '',
-          lastActive: userData.updatedAt || new Date().toISOString()
+          phone: userData.phone,
+          address: [userData.address, userData.district, userData.city].filter(Boolean).join(', '),
+          bio: userData.bio,
+          skills: userData.skills,
+          emergencyContact: userData.emergencyContact,
+          updatedAt: userData.updatedAt,
+          joinDate: userData.createdAt
         };
         
         setUser(formattedUser);
@@ -187,7 +247,7 @@ function ViewUserContent() {
               >
                 Profil
               </button>
-              <button
+              {canViewProjects && <button
                 onClick={() => setActiveSection('projects')}
                 className={`py-4 px-1 border-b-2 font-medium text-sm ${
                   activeSection === 'projects'
@@ -196,8 +256,8 @@ function ViewUserContent() {
                 }`}
               >
                 Projeler
-              </button>
-              <button
+              </button>}
+              {canViewLogs && <button
                 onClick={() => setActiveSection('activity')}
                 className={`py-4 px-1 border-b-2 font-medium text-sm ${
                   activeSection === 'activity'
@@ -206,7 +266,7 @@ function ViewUserContent() {
                 }`}
               >
                 Aktivite
-              </button>
+              </button>}
             </nav>
           </div>
 
@@ -255,8 +315,8 @@ function ViewUserContent() {
                           <p className="mt-1 text-sm text-gray-900 dark:text-white">{formatDate(user.joinDate)}</p>
                         </div>
                         <div>
-                          <h3 className="text-sm font-medium text-gray-500 dark:text-gray-400">Son Aktivite</h3>
-                          <p className="mt-1 text-sm text-gray-900 dark:text-white">{formatDate(user.lastActive)}</p>
+                          <h3 className="text-sm font-medium text-gray-500 dark:text-gray-400">Son Profil Güncellemesi</h3>
+                          <p className="mt-1 text-sm text-gray-900 dark:text-white">{formatDate(user.updatedAt)}</p>
                         </div>
                       </div>
                     </div>
@@ -328,162 +388,21 @@ function ViewUserContent() {
               </div>
             )}
             
-            {activeSection === 'projects' && (
+            {canViewProjects && activeSection === 'projects' && (
               <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm overflow-hidden">
                 <div className="p-6">
                   <h2 className="text-lg font-medium text-gray-900 dark:text-white mb-4">Katıldığı Projeler</h2>
-                  {user.projects && user.projects.length > 0 ? (
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-                      {user.projects.map((project, index) => (
-                        <div key={index} className="border border-gray-200 dark:border-gray-700 rounded-lg p-4 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
-                          <div className="flex items-center mb-2">
-                            <div className="w-3 h-3 rounded-full bg-[#0066CC] dark:bg-primary-light mr-2"></div>
-                            <h3 className="text-md font-medium text-gray-900 dark:text-white">{project}</h3>
-                          </div>
-                          <p className="text-sm text-gray-500 dark:text-gray-400">
-                            {/* Gerçek entegrasyonda burada proje detayları gösterilecek */}
-                            Bu projenin detayları sadece örnek amaçlıdır. Gerçek API entegrasyonunda bu bilgiler proje veritabanından çekilecektir.
-                          </p>
-                          <div className="mt-4 flex justify-end">
-                            <Link href={`/admin/projects/view/1`}>
-                              <button className="text-sm text-[#0066CC] dark:text-primary-light hover:text-[#0055AA] dark:hover:text-primary-light/80">
-                                Detayları Görüntüle
-                              </button>
-                            </Link>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="text-center py-8">
-                      <svg className="mx-auto h-12 w-12 text-gray-400 dark:text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path>
-                      </svg>
-                      <h3 className="mt-2 text-sm font-medium text-gray-900 dark:text-white">Proje Bulunamadı</h3>
-                      <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Bu kullanıcı henüz hiçbir projeye atanmamış.</p>
-                    </div>
-                  )}
+                  <UserProjects key={user.id} userId={user.id} />
                 </div>
               </div>
             )}
             
-            {activeSection === 'activity' && (
+            {canViewLogs && activeSection === 'activity' && (
               <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm overflow-hidden">
                 <div className="p-6">
                   <h2 className="text-lg font-medium text-gray-900 dark:text-white mb-4">Son Aktiviteler</h2>
                   
-                  {/* Aktivite zaman çizelgesi */}
-                  <div className="flow-root">
-                    <ul className="-mb-8">
-                      {/* Örnek aktiviteler - gerçek uygulamada API'den alınır */}
-                      <li>
-                        <div className="relative pb-8">
-                          <span className="absolute top-5 left-5 -ml-px h-full w-0.5 bg-gray-200 dark:bg-gray-700" aria-hidden="true"></span>
-                          <div className="relative flex items-start space-x-3">
-                            <div className="relative">
-                              <div className="h-10 w-10 rounded-full bg-[#0066CC]/10 dark:bg-primary-light/10 flex items-center justify-center">
-                                <svg className="h-5 w-5 text-[#0066CC] dark:text-primary-light" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                                </svg>
-                              </div>
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div>
-                                <div className="text-sm text-gray-500 dark:text-gray-400">
-                                  <span className="font-medium text-gray-900 dark:text-white">Sisteme Giriş Yaptı</span>
-                                </div>
-                                <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
-                                  {formatDate(user.lastActive)}
-                                </p>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </li>
-                      
-                      <li>
-                        <div className="relative pb-8">
-                          <span className="absolute top-5 left-5 -ml-px h-full w-0.5 bg-gray-200 dark:bg-gray-700" aria-hidden="true"></span>
-                          <div className="relative flex items-start space-x-3">
-                            <div className="relative">
-                              <div className="h-10 w-10 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center">
-                                <svg className="h-5 w-5 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
-                                </svg>
-                              </div>
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div>
-                                <div className="text-sm text-gray-500 dark:text-gray-400">
-                                  <span className="font-medium text-gray-900 dark:text-white">Profili Güncellendi</span>
-                                </div>
-                                <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
-                                  2 gün önce
-                                </p>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </li>
-                      
-                      <li>
-                        <div className="relative pb-8">
-                          <span className="absolute top-5 left-5 -ml-px h-full w-0.5 bg-gray-200 dark:bg-gray-700" aria-hidden="true"></span>
-                          <div className="relative flex items-start space-x-3">
-                            <div className="relative">
-                              <div className="h-10 w-10 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
-                                <svg className="h-5 w-5 text-green-600 dark:text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
-                                </svg>
-                              </div>
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div>
-                                <div className="text-sm text-gray-500 dark:text-gray-400">
-                                  <span className="font-medium text-gray-900 dark:text-white">Projeye Atandı</span>
-                                  <span> - </span>
-                                  <span className="font-medium text-[#0066CC] dark:text-primary-light">Turkcell Dijital Konser</span>
-                                </div>
-                                <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
-                                  1 hafta önce
-                                </p>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </li>
-                      
-                      <li>
-                        <div className="relative pb-8">
-                          <div className="relative flex items-start space-x-3">
-                            <div className="relative">
-                              <div className="h-10 w-10 rounded-full bg-purple-100 dark:bg-purple-900/30 flex items-center justify-center">
-                                <svg className="h-5 w-5 text-purple-600 dark:text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c1.306 0 2.417.835 2.83 2M9 14a3.001 3.001 0 00-2.83 2M15 11h3m-3 4h2"></path>
-                                </svg>
-                              </div>
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div>
-                                <div className="text-sm text-gray-500 dark:text-gray-400">
-                                  <span className="font-medium text-gray-900 dark:text-white">Kayıt Oldu</span>
-                                </div>
-                                <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
-                                  {formatDate(user.joinDate)}
-                                </p>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </li>
-                    </ul>
-                  </div>
-                  
-                  <div className="mt-4 text-center">
-                    <p className="text-sm text-gray-500 dark:text-gray-400">
-                      Not: Bu aktiviteler örnek amaçlıdır. Gerçek uygulamada sistem aktiviteleri otomatik olarak kaydedilecektir.
-                    </p>
-                  </div>
+                  <UserActivity key={user.id} userId={user.id} />
                 </div>
               </div>
             )}

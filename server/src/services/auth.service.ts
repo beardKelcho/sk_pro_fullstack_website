@@ -197,7 +197,7 @@ class AuthService {
         const updatedUser = await User.findByIdAndUpdate(
             userId,
             updateData,
-            { new: true, runValidators: true }
+            { returnDocument: 'after', runValidators: true }
         ).select('-password');
 
         if (!updatedUser) {

@@ -6,13 +6,9 @@ import {
   deleteReportSchedule,
 } from '@/services/reportScheduleService';
 import apiClient from '@/services/api/axios';
-import { handleApiError } from '@/utils/apiErrorHandler';
-import logger from '@/utils/logger';
 
 // Mock dependencies
 jest.mock('@/services/api/axios');
-jest.mock('@/utils/apiErrorHandler');
-jest.mock('@/utils/logger');
 
 describe('reportScheduleService', () => {
   const mockSchedule = {
@@ -46,12 +42,9 @@ describe('reportScheduleService', () => {
     it('should handle API errors', async () => {
       const mockError = new Error('API Error');
       (apiClient.get as jest.Mock).mockRejectedValue(mockError);
-      (handleApiError as jest.Mock).mockReturnValue(mockError);
 
-      await expect(getReportSchedules()).rejects.toThrow();
+      await expect(getReportSchedules()).rejects.toBe(mockError);
 
-      expect(handleApiError).toHaveBeenCalledWith(mockError);
-      expect(logger.error).toHaveBeenCalled();
     });
   });
 
@@ -70,11 +63,9 @@ describe('reportScheduleService', () => {
     it('should handle API errors', async () => {
       const mockError = new Error('API Error');
       (apiClient.get as jest.Mock).mockRejectedValue(mockError);
-      (handleApiError as jest.Mock).mockReturnValue(mockError);
 
-      await expect(getReportScheduleById('schedule1')).rejects.toThrow();
+      await expect(getReportScheduleById('schedule1')).rejects.toBe(mockError);
 
-      expect(handleApiError).toHaveBeenCalledWith(mockError);
     });
   });
 
@@ -103,7 +94,6 @@ describe('reportScheduleService', () => {
     it('should handle API errors', async () => {
       const mockError = new Error('API Error');
       (apiClient.post as jest.Mock).mockRejectedValue(mockError);
-      (handleApiError as jest.Mock).mockReturnValue(mockError);
 
       await expect(
         createReportSchedule({
@@ -112,9 +102,8 @@ describe('reportScheduleService', () => {
           frequency: 'WEEKLY',
           recipients: [],
         })
-      ).rejects.toThrow();
+      ).rejects.toBe(mockError);
 
-      expect(handleApiError).toHaveBeenCalledWith(mockError);
     });
   });
 
@@ -137,11 +126,9 @@ describe('reportScheduleService', () => {
     it('should handle API errors', async () => {
       const mockError = new Error('API Error');
       (apiClient.put as jest.Mock).mockRejectedValue(mockError);
-      (handleApiError as jest.Mock).mockReturnValue(mockError);
 
-      await expect(updateReportSchedule('schedule1', {})).rejects.toThrow();
+      await expect(updateReportSchedule('schedule1', {})).rejects.toBe(mockError);
 
-      expect(handleApiError).toHaveBeenCalledWith(mockError);
     });
   });
 
@@ -161,11 +148,9 @@ describe('reportScheduleService', () => {
     it('should handle API errors', async () => {
       const mockError = new Error('API Error');
       (apiClient.delete as any).mockRejectedValue(mockError);
-      (handleApiError as any).mockReturnValue(mockError);
 
-      await expect(deleteReportSchedule('schedule1')).rejects.toThrow();
+      await expect(deleteReportSchedule('schedule1')).rejects.toBe(mockError);
 
-      expect(handleApiError).toHaveBeenCalledWith(mockError);
     });
   });
 });

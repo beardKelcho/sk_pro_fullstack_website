@@ -1,17 +1,8 @@
-/**
- * Rich Text Editor Component
- * React Quill tabanlı zengin metin editörü
- * Yorum sistemi için kullanılır
- */
-
 'use client';
 
-import React, { useMemo } from 'react';
-import dynamic from 'next/dynamic';
-import 'react-quill/dist/quill.snow.css';
-
-// React Quill'i dynamic import ile yükle (SSR sorunlarını önlemek için)
-const ReactQuill = dynamic(() => import('react-quill'), { ssr: false });
+import React, { useEffect, useRef } from 'react';
+import type Quill from 'quill';
+import 'quill/dist/quill.snow.css';
 
 interface RichTextEditorProps {
   value: string;
@@ -28,47 +19,72 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
   className = '',
   disabled = false,
 }) => {
-  // Quill modül konfigürasyonu
-  const modules = useMemo(
-    () => ({
-      toolbar: [
-        [{ header: [1, 2, 3, false] }],
-        ['bold', 'italic', 'underline', 'strike'],
-        [{ list: 'ordered' }, { list: 'bullet' }],
-        [{ color: [] }, { background: [] }],
-        ['link'],
-        ['clean'],
-      ],
-    }),
-    []
-  );
+  const host = useRef<HTMLDivElement>(null);
+  const editor = useRef<Quill | null>(null);
+  const latest = useRef({ value, onChange, disabled });
+  const lastHtml = useRef('');
 
-  // Quill format seçenekleri
-  const formats = [
-    'header',
-    'bold',
-    'italic',
-    'underline',
-    'strike',
-    'list',
-    'bullet',
-    'color',
-    'background',
-    'link',
-  ];
+  useEffect(() => {
+    latest.current = { value, onChange, disabled };
+    const instance = editor.current;
+    if (!instance) return;
+    instance.enable(!disabled);
+    if (value !== lastHtml.current) {
+      lastHtml.current = value;
+      instance.setContents(instance.clipboard.convert({ html: value }), 'silent');
+      instance.history.clear();
+    }
+  }, [value, onChange, disabled]);
+
+  useEffect(() => {
+    const root = host.current;
+    if (!root) return;
+    let cancelled = false;
+    const notify = () => {
+      const instance = editor.current;
+      if (!instance) return;
+      lastHtml.current = instance.getLength() > 1 ? instance.getSemanticHTML() : '';
+      latest.current.onChange(lastHtml.current);
+    };
+    // Mount Quill directly on its own DOM node. React owns only the outer container.
+    void import('quill').then(({ default: QuillEditor }) => {
+      if (cancelled) return;
+      const node = document.createElement('div');
+      root.appendChild(node);
+      const instance = new QuillEditor(node, {
+        theme: 'snow',
+        placeholder,
+        readOnly: latest.current.disabled,
+        modules: {
+          toolbar: [
+            [{ header: [1, 2, 3, false] }],
+            ['bold', 'italic', 'underline', 'strike'],
+            [{ list: 'ordered' }, { list: 'bullet' }],
+            [{ color: [] }, { background: [] }],
+            ['link'], ['clean'],
+          ],
+        },
+        formats: ['header', 'bold', 'italic', 'underline', 'strike', 'list', 'color', 'background', 'link'],
+      });
+      editor.current = instance;
+      instance.root.setAttribute('aria-label', placeholder);
+      instance.root.setAttribute('role', 'textbox');
+      instance.root.setAttribute('aria-multiline', 'true');
+      lastHtml.current = latest.current.value;
+      if (lastHtml.current) instance.setContents(instance.clipboard.convert({ html: lastHtml.current }), 'silent');
+      instance.on('text-change', notify);
+    });
+    return () => {
+      cancelled = true;
+      editor.current?.off('text-change', notify);
+      editor.current = null;
+      root.replaceChildren();
+    };
+  }, [placeholder]);
 
   return (
     <div className={`rich-text-editor ${className}`}>
-      <ReactQuill
-        theme="snow"
-        value={value}
-        onChange={onChange}
-        modules={modules}
-        formats={formats}
-        placeholder={placeholder}
-        readOnly={disabled}
-        className="bg-white dark:bg-gray-900"
-      />
+      <div ref={host} className="quill bg-white dark:bg-gray-900" />
       <style jsx global>{`
         .rich-text-editor .quill {
           background: white;

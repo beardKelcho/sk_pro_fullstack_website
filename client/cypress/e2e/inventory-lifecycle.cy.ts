@@ -1,0 +1,226 @@
+// Intercepts observe real requests. No response fixtures for stock or project changes.
+describe('Gerçek stok hareketleri', () => {
+  const api = Cypress.env('NEXT_PUBLIC_API_URL') || 'http://localhost:5001/api';
+  const stock = api + '/inventory';
+  let category: string, warehouse: string, project: string, client: string, tag: string;
+  const created = new Set<string>();
+  const row = (id: string) => cy.get(`[data-testid="inventory-edit-${id}"]`).closest('tr');
+  const save = () => cy.get('form button[type="submit"]').click();
+  const getItem = (id: string) => cy.request(`${stock}/items/${id}`).its('body.data');
+
+  beforeEach(() => {
+    tag = String(Date.now());
+    project = client = category = warehouse = '';
+    created.clear();
+    cy.loginAsAdmin();
+    cy.request('POST', stock + '/categories', { name: 'Ses ' + tag }).then(r => { category = r.body.data._id; });
+    cy.request('POST', stock + '/locations', { name: 'Depo ' + tag, type: 'WAREHOUSE' }).then(r => { warehouse = r.body.data._id; });
+    cy.request('POST', api + '/clients', { name: 'Test ' + tag, email: `stock-${tag}@example.com` }).then(r => {
+      client = r.body._id;
+      return cy.request('POST', api + '/projects', {
+        name: 'Konser ' + tag, location: 'Sahne ' + tag, client, status: 'ACTIVE',
+        startDate: '2027-02-01', endDate: '2027-02-02',
+      });
+    }).then(r => { project = r.body.project._id; });
+    cy.intercept('POST', '**/api/inventory/items').as('createStock');
+    cy.intercept('POST', '**/api/inventory/assign-to-project').as('assignStock');
+    cy.intercept('POST', '**/api/inventory/return-to-warehouse').as('returnStock');
+    cy.intercept('PUT', '**/api/inventory/items/*').as('updateStock');
+    cy.intercept('DELETE', '**/api/inventory/items/*').as('removeStock');
+    cy.intercept('PUT', '**/api/projects/*').as('updateProject');
+    cy.visit('/admin/inventory/');
+  });
+
+  afterEach(() => {
+    if (project) cy.request('DELETE', api + '/projects/' + project);
+    for (const id of created) cy.request('DELETE', stock + '/items/' + id);
+    if (category) cy.request('DELETE', stock + '/categories/' + category);
+    if (client) cy.request('DELETE', api + '/clients/' + client);
+  });
+
+  function add(name: string, quantity: number, serial?: string) {
+    cy.get(`[data-testid="inventory-category-filter"] option[value="${category}"]`).should('exist');
+    cy.get('[data-testid="inventory-add-trigger"]').click();
+    cy.get('form input[type=text]').first().type(name);
+    cy.get('form select').eq(0).select(category);
+    cy.get('form select').eq(1).select(warehouse);
+    if (serial) {
+      cy.contains('form button', 'Seri No').click();
+      cy.get('input[placeholder="SN-12345678"]').type(serial);
+    } else {
+      cy.get('form input[type=number]').first().clear().type(String(quantity));
+    }
+    save();
+    return cy.wait('@createStock').then(({ response }) => {
+      expect(response?.statusCode, response?.body.message).to.eq(201);
+      const id: string = response?.body.data._id;
+      created.add(id);
+      return id;
+    });
+  }
+
+  function assign(id: string, count?: number) {
+    cy.get(`[data-testid="inventory-assign-${id}"]`).click();
+    cy.get(`form select option[value="${project}"]`).should('exist');
+    cy.get('form select').select(project);
+    if (count) cy.get('form input[type=number]').clear().type(String(count));
+    save();
+    cy.wait('@assignStock').its('response.statusCode').should('eq', 200);
+  }
+
+  function closeProject(status: 'COMPLETED' | 'CANCELLED') {
+    cy.visit('/admin/projects/edit/?id=' + project);
+    cy.get('#status').select(status);
+    save();
+    cy.wait('@updateProject').its('response.statusCode').should('eq', 200);
+    cy.request(api + '/projects/' + project).then(r => {
+      expect(r.body.project.status).to.eq(status);
+      expect(r.body.project.equipment).to.have.length(0);
+    });
+    cy.visit('/admin/inventory/');
+  }
+
+  it('ekler, düzenler, sayfayı yeniler, silmeyi iptal eder ve onaylayınca gerçekten siler', () => {
+    add('Kablo ' + tag, 10).then(id => {
+      cy.reload();
+      row(id).should('contain', '10 Adet').and('contain', 'Kablo ' + tag);
+      cy.get(`[data-testid="inventory-edit-${id}"]`).click();
+      cy.get('form input[type=text]').first().clear().type('Mikrofon ' + tag);
+      cy.get('form input[type=number]').first().clear().type('12');
+      save();
+      cy.wait('@updateStock').its('response.statusCode').should('eq', 200);
+      cy.reload();
+      row(id).should('contain', 'Mikrofon ' + tag).and('contain', '12 Adet');
+      getItem(id).should('include', { name: 'Mikrofon ' + tag, quantity: 12 });
+      let confirm = false;
+      cy.on('window:confirm', () => confirm);
+      row(id).find('button[title="Sil"]').click();
+      getItem(id).its('quantity').should('eq', 12);
+      cy.then(() => { confirm = true; });
+      row(id).find('button[title="Sil"]').click();
+      cy.wait('@removeStock').its('response.statusCode').should('eq', 200);
+      cy.then(() => { created.delete(id); });
+      cy.request({ url: stock + '/items/' + id, failOnStatusCode: false }).its('status').should('eq', 404);
+      cy.reload();
+      cy.get(`[data-testid="inventory-category-filter"]`).select(category);
+      cy.contains('Kayıt bulunamadı').should('exist');
+      cy.contains('Toplam: 0 Kayıt').should('exist');
+    });
+  });
+
+  it('seri numaralı cihaz depodan çıkar ve iş tamamlandığında aynı depoya döner', () => {
+    add('Kamera ' + tag, 1, 'SN' + tag).then(id => {
+      assign(id);
+      cy.reload();
+      row(id).should('contain', 'Kullanımda').and('contain', 'Sahne ' + tag);
+      getItem(id).its('currentProject._id').should('eq', project);
+      cy.request(stock + '/items?location=' + warehouse).its('body.pagination.total').should('eq', 0);
+      cy.request(api + '/export?type=equipment&format=csv').then(({ body }) => {
+        const line = String(body).split('\n').find(text => text.includes('SN' + tag));
+        expect(line).to.include('Sahne ' + tag).and.include(project).and.not.include('Depo ' + tag);
+      });
+      cy.get('[data-testid="inventory-location-filter"]').select(warehouse);
+      cy.contains('Kayıt bulunamadı').should('exist');
+      closeProject('COMPLETED');
+      row(id).should('contain', 'Müsait').and('contain', 'Depo ' + tag);
+      getItem(id).should('include', { quantity: 1, status: 'AVAILABLE', serialNumber: 'SN' + tag });
+      cy.request(stock + '/items?location=' + warehouse).its('body.pagination.total').should('eq', 1);
+    });
+  });
+
+  it('10 adetten 4 çıkar, 1 iade edilir, proje iptali kalan 3 adedi geri getirir', () => {
+    add('Hoparlör ' + tag, 10).then(id => {
+      cy.request(api + '/dashboard/stats').its('body.stats.equipment').as('initialStats');
+      assign(id, 4);
+      cy.get<{ total: number; available: number; inUse: number }>('@initialStats').then(initial => {
+        cy.request(api + '/dashboard/stats').its('body.stats.equipment').should('include', {
+          total: initial.total, available: initial.available - 4, inUse: initial.inUse + 4,
+        });
+        cy.request(api + '/dashboard/charts').its('body.charts.equipmentStatus').should('deep.include', {
+          name: 'IN_USE', value: initial.inUse + 4,
+        });
+        cy.request(api + '/analytics/dashboard').then(({ body }) => {
+          expect(body.equipment.byType).to.deep.include({ type: 'Ses ' + tag, count: 10 });
+          expect(body.equipment.inUseByProject.find((p: { projectId: string }) => p.projectId === project)?.count).to.eq(4);
+        });
+      });
+      cy.request({ method: 'DELETE', url: stock + '/items/' + id, failOnStatusCode: false }).its('status').should('eq', 409);
+      cy.reload();
+      row(id).should('contain', '6 Adet').and('contain', 'Depo ' + tag);
+      cy.request(stock + '/items?category=' + category).then(r => {
+        expect(r.body.pagination.total).to.eq(2);
+        const part = r.body.data.find((entry: { status: string }) => entry.status === 'IN_USE');
+        expect(part).to.include({ quantity: 4, sourceEquipment: id });
+        row(part._id).should('contain', '4 Adet').and('contain', 'Sahne ' + tag);
+        cy.get(`[data-testid="inventory-return-${part._id}"]`).click();
+        cy.get('form input[type=number]').should('have.value', '1');
+        save();
+        cy.wait('@returnStock').its('response.statusCode').should('eq', 200);
+        cy.reload();
+        row(id).should('contain', '7 Adet');
+        row(part._id).should('contain', '3 Adet');
+        closeProject('CANCELLED');
+        row(id).should('contain', '10 Adet').and('contain', 'Müsait');
+        cy.request(stock + '/items?category=' + category).then(result => {
+          expect(result.body.data).to.have.length(1);
+          expect(result.body.data[0]).to.include({ _id: id, status: 'AVAILABLE', quantity: 10 });
+        });
+      });
+    });
+  });
+
+  it('ürün formunda depo oluşturur, detaydan konum değiştirir ve hareketi kaydeder', () => {
+    const destination = 'İkinci Depo ' + tag;
+    cy.intercept('POST', '**/api/inventory/locations').as('newLocation');
+    cy.get(`[data-testid="inventory-category-filter"] option[value="${category}"]`).should('exist');
+    cy.get('[data-testid="inventory-add-trigger"]').click();
+    cy.get('form input[type=text]').first().type('Sehpa ' + tag);
+    cy.get('form select').first().select(category);
+    cy.get('button[aria-label="Yeni depo ekle"]').click();
+    cy.get('input[placeholder="Yeni depo adı"]').type(destination);
+    cy.get('button[aria-label="Depoyu kaydet"]').click();
+    cy.wait('@newLocation').then(({ response }) => {
+      expect(response?.statusCode).to.eq(201);
+      cy.get('form select[aria-label="Konum"]').should('have.value', response?.body.data._id);
+    });
+    save();
+    cy.wait('@createStock').then(({ response }) => {
+      expect(response?.statusCode).to.eq(201);
+      const id = response?.body.data._id;
+      created.add(id);
+      cy.reload();
+      row(id).should('contain', destination);
+      cy.visit('/admin/inventory/view/?id=' + id);
+      cy.contains('button', 'Düzenle').click();
+      cy.get(`#edit-location option[value="${warehouse}"]`).should('exist');
+      cy.get('#edit-location').select(warehouse);
+      save();
+      cy.wait('@updateStock').its('response.statusCode').should('eq', 200);
+      cy.reload();
+      getItem(id).its('location._id').should('eq', warehouse);
+      cy.request(stock + '/history/' + id).then(({ body }) => {
+        const move = body.data.find((log: { action: string }) => log.action === 'MOVE');
+        expect(move.fromLocation.name).to.eq(destination);
+        expect(move.toLocation._id).to.eq(warehouse);
+      });
+    });
+  });
+
+  it('son adet de çıktığında stokta yok gösterir, ikinci adetli kayıtla karıştırmaz', () => {
+    add('Stand ' + tag, 3).then(id => {
+      add('Kablo ' + tag, 2).then(other => {
+        assign(id, 3);
+        cy.reload();
+        row(id).should('contain', 'Stokta yok').and('contain', '0 Adet');
+        row(id).find('[title="Projeye Çık"]').should('not.exist');
+        cy.request(stock + '/items?location=' + warehouse).then(({ body }) => {
+          expect(body.data).to.have.length(1);
+          expect(body.data[0]).to.include({ _id: other, quantity: 2 });
+        });
+        closeProject('COMPLETED');
+        row(id).should('contain', '3 Adet').and('contain', 'Müsait');
+        row(other).should('contain', '2 Adet');
+      });
+    });
+  });
+});

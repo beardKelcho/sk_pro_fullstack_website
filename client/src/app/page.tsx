@@ -1,3 +1,4 @@
+import { unwrapHeroContent } from '@/utils/heroContent';
 import logger from '@/utils/logger';
 import type { Metadata } from 'next';
 import HomePage from '@/components/home/HomePage';
@@ -164,7 +165,7 @@ async function getSiteData(): Promise<SiteDataResult> {
       if (!Array.isArray(responseJson.data)) {
         const dataObj = responseJson.data;
         if (isSiteContentResponse(dataObj) && dataObj.hero) {
-          contentMap.hero = { data: dataObj.hero } as SiteContent['hero'];
+          contentMap.hero = unwrapHeroContent(dataObj.hero);
         }
         if (dataObj.about) contentMap.about = dataObj.about;
         if (dataObj.services) contentMap.services = dataObj.services;
@@ -175,7 +176,7 @@ async function getSiteData(): Promise<SiteDataResult> {
           const payload = item.data || item.content;
           if (!payload) return;
 
-          if (item.section === 'hero') contentMap.hero = { data: payload as HeroContent } as SiteContent['hero'];
+          if (item.section === 'hero') contentMap.hero = unwrapHeroContent(payload as HeroContent);
           else if (item.section === 'about') contentMap.about = payload;
           else if (item.section === 'services' || item.section === 'services-equipment') contentMap.services = payload;
           else if (item.section === 'contact') contentMap.contact = payload;

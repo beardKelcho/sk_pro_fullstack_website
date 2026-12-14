@@ -3,21 +3,7 @@
 import React from 'react';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import type { HeroContent } from '@/types/cms';
-
-type HeroContentInput = HeroContent | { data?: HeroContent | null } | null | undefined;
-
-const unwrapHeroContent = (value: HeroContentInput): HeroContent | undefined => {
-    if (!value || typeof value !== 'object') {
-        return undefined;
-    }
-
-    if (value && typeof value === 'object' && 'data' in value) {
-        return value.data || undefined;
-    }
-
-    return value as HeroContent;
-};
+import { unwrapHeroContent, type HeroContentInput } from '@/utils/heroContent';
 
 interface HeroProps {
     content?: HeroContentInput;
@@ -59,7 +45,7 @@ export default function Hero({ content }: HeroProps) {
                             transition={{ duration: 0.5, ease: "easeOut" }}
                             className="text-2xl md:text-3xl lg:text-4xl font-bold text-cyan-500 uppercase tracking-widest absolute w-full text-center"
                         >
-                            {slogans.length > 0 ? slogans[textIndex] : "Profesyonel Prodüksiyon"}
+                            {slogans.length > 0 ? slogans[textIndex % slogans.length] : "Profesyonel Prodüksiyon"}
                         </motion.div>
                     </AnimatePresence>
                 </div>

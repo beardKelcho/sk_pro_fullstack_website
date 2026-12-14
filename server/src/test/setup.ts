@@ -5,21 +5,21 @@
  */
 
 import mongoose from 'mongoose';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import os from 'node:os';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { disconnectRedis } from '../config/redis';
-import { stopMonitoringRealtimePush } from '../utils/scheduledTasks';
 
 // Mongoose'ın Jest fake timer uyarılarını bastır (özellikle bazı unit testlerde fake timers kullanıyoruz)
 process.env.SUPPRESS_JEST_WARNINGS = process.env.SUPPRESS_JEST_WARNINGS || 'true';
 
-let mongoServer: MongoMemoryServer;
+let mongoServer: MongoMemoryReplSet;
 
-// MongoMemoryServer ilk çalıştırmada binary indirdiği için hook timeout'larını yükselt
+// MongoMemoryReplSet ilk çalıştırmada binary indirdiği için hook timeout'larını yükselt
 jest.setTimeout(60000);
 
 // Test veritabanı bağlantısı
 beforeAll(async () => {
-  mongoServer = await MongoMemoryServer.create();
+  mongoServer = await MongoMemoryReplSet.create({ replSet: { count: 1, storageEngine: 'wiredTiger' } });
   const mongoUri = mongoServer.getUri();
   // Bazı test dosyaları mongoose bağlantısını kapatabilir; güvenli başlatma
   if (mongoose.connection.readyState !== 0) {
@@ -29,7 +29,8 @@ beforeAll(async () => {
       // ignore
     }
   }
-  await mongoose.connect(mongoUri);
+  // Jest's VM does not support the driver's dynamic import of node:os.
+  await mongoose.connect(mongoUri, { runtimeAdapters: { os } });
 }, 60000);
 
 // Her test sonrası veritabanını temizle
@@ -51,6 +52,7 @@ afterEach(async () => {
 afterAll(async () => {
   // Scheduled tasks'ı durdur (interval'ları temizle)
   try {
+    const { stopMonitoringRealtimePush } = await import('../utils/scheduledTasks');
     stopMonitoringRealtimePush();
   } catch {
     // ignore

@@ -64,9 +64,10 @@ export default function NotificationSettingsPage() {
       setError(null);
       setSuccess(false);
 
-      await updateNotificationSettings(settings);
+      const saved = await updateNotificationSettings(settings);
+      setSettings(saved);
       setSuccess(true);
-      setTimeout(() => setSuccess(false), 3000);
+
     } catch (err: any) {
       trackApiError(err, '/notification-settings', 'PUT');
       setError(err.message || 'Ayarlar kaydedilirken bir hata oluştu');
@@ -95,6 +96,7 @@ export default function NotificationSettingsPage() {
 
   const updatePushType = (type: string, value: boolean) => {
     if (!settings) return;
+    setSuccess(false);
     setSettings({
       ...settings,
       pushTypes: {
@@ -106,6 +108,7 @@ export default function NotificationSettingsPage() {
 
   const updateEmailType = (type: string, value: boolean) => {
     if (!settings) return;
+    setSuccess(false);
     setSettings({
       ...settings,
       emailTypes: {
@@ -154,7 +157,7 @@ export default function NotificationSettingsPage() {
       )}
 
       {success && (
-        <div className="mb-4 bg-green-50 border border-green-200 rounded-lg p-4">
+        <div role="status" className="mb-4 bg-green-50 border border-green-200 rounded-lg p-4">
           <p className="text-green-800">Ayarlar başarıyla kaydedildi!</p>
         </div>
       )}
@@ -205,10 +208,9 @@ export default function NotificationSettingsPage() {
               <label className="flex items-center cursor-pointer">
                 <input
                   type="checkbox"
+                  name="pushEnabled"
                   checked={settings.pushEnabled}
-                  onChange={(e) =>
-                    setSettings({ ...settings, pushEnabled: e.target.checked })
-                  }
+                  onChange={(e) => { setSuccess(false); setSettings({ ...settings, pushEnabled: e.target.checked }); }}
                   className="w-4 h-4 text-blue-600 rounded focus:ring-blue-500"
                 />
                 <span className="ml-2 text-gray-700 dark:text-gray-300">
@@ -261,10 +263,9 @@ export default function NotificationSettingsPage() {
           <label className="flex items-center cursor-pointer">
             <input
               type="checkbox"
+              name="emailEnabled"
               checked={settings.emailEnabled}
-              onChange={(e) =>
-                setSettings({ ...settings, emailEnabled: e.target.checked })
-              }
+              onChange={(e) => { setSuccess(false); setSettings({ ...settings, emailEnabled: e.target.checked }); }}
               className="w-4 h-4 text-blue-600 rounded focus:ring-blue-500"
             />
             <span className="ml-2 text-gray-700 dark:text-gray-300">
@@ -307,7 +308,7 @@ export default function NotificationSettingsPage() {
             Uygulama İçi Bildirimler
           </h2>
           <p className="text-sm text-gray-600 dark:text-gray-300">
-            Uygulama içi bildirimler her zaman aktif olacaktır
+            Uygulama içi bildirimleri etkinleştirin veya devre dışı bırakın.
           </p>
         </div>
 
@@ -315,9 +316,7 @@ export default function NotificationSettingsPage() {
           <input
             type="checkbox"
             checked={settings.inAppEnabled}
-            onChange={(e) =>
-              setSettings({ ...settings, inAppEnabled: e.target.checked })
-            }
+            onChange={(e) => { setSuccess(false); setSettings({ ...settings, inAppEnabled: e.target.checked }); }}
             className="w-4 h-4 text-blue-600 rounded focus:ring-blue-500"
           />
           <span className="ml-2 text-gray-700 dark:text-gray-300">

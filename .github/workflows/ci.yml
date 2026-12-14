@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
 
 env:
-  NODE_VERSION: '20.x'
+  NODE_VERSION: '24.x'
 
 jobs:
   # ============================================
@@ -33,9 +33,9 @@ jobs:
       
       - name: Install dependencies
         run: |
-          npm install --legacy-peer-deps
-          cd client && npm install --legacy-peer-deps
-          cd ../server && npm install --legacy-peer-deps
+          npm ci --legacy-peer-deps
+          cd client && npm ci --legacy-peer-deps
+          cd ../server && npm ci --legacy-peer-deps
 
       - name: Run npm audit
         # Fail CI on high/critical vulnerabilities; moderate and below are warnings
@@ -57,9 +57,9 @@ jobs:
 
       - name: Install dependencies
         run: |
-          npm install --legacy-peer-deps
-          cd client && npm install --legacy-peer-deps
-          cd ../server && npm install --legacy-peer-deps
+          npm ci --legacy-peer-deps
+          cd client && npm ci --legacy-peer-deps
+          cd ../server && npm ci --legacy-peer-deps
 
       - name: Lint (Client & Server)
         run: |
@@ -87,12 +87,12 @@ jobs:
 
       - name: Install dependencies
         run: |
-          npm install --legacy-peer-deps
-          cd client && npm install --legacy-peer-deps
-          cd ../server && npm install --legacy-peer-deps
+          npm ci --legacy-peer-deps
+          cd client && npm ci --legacy-peer-deps
+          cd ../server && npm ci --legacy-peer-deps
 
       - name: Client Tests
-        run: cd client && npm run test:ci:stable
+        run: cd client && npm run test:ci:stable -- --coverage
 
       - name: Server Tests
         run: cd server && npm run test:coverage:ci
@@ -119,14 +119,15 @@ jobs:
 
       - name: Install dependencies
         run: |
-          npm install --legacy-peer-deps
-          cd client && npm install --legacy-peer-deps
-          cd ../server && npm install --legacy-peer-deps
+          npm ci --legacy-peer-deps
+          cd client && npm ci --legacy-peer-deps
+          cd ../server && npm ci --legacy-peer-deps
 
       - name: Start MongoDB
         uses: supercharge/mongodb-github-action@1.10.0
         with:
           mongodb-version: '7.0'
+          mongodb-replica-set: test-rs
 
       - name: Build & Start Backend
         run: |
@@ -134,8 +135,8 @@ jobs:
           npm run build
           npm start &
         env:
-          MONGO_URI: mongodb://127.0.0.1:27017/skproduction-test
-          MONGODB_URI: mongodb://127.0.0.1:27017/skproduction-test
+          MONGO_URI: mongodb://127.0.0.1:27017/skproduction-test?replicaSet=test-rs
+          MONGODB_URI: mongodb://127.0.0.1:27017/skproduction-test?replicaSet=test-rs
           JWT_SECRET: test-secret-for-ci-only
           NODE_ENV: test
           PORT: 5001
@@ -147,17 +148,17 @@ jobs:
       - name: Seed Site Content (for SSG)
         run: |
           cd server
-          MONGO_URI=mongodb://127.0.0.1:27017/skproduction-test node dist/scripts/seedSiteContent.js
+          MONGO_URI=mongodb://127.0.0.1:27017/skproduction-test?replicaSet=test-rs node dist/scripts/seedSiteContent.js
         env:
-          MONGO_URI: mongodb://127.0.0.1:27017/skproduction-test
+          MONGO_URI: mongodb://127.0.0.1:27017/skproduction-test?replicaSet=test-rs
           NODE_ENV: test
 
       - name: Seed E2E Test User
         run: |
           cd server
-          MONGODB_URI=mongodb://127.0.0.1:27017/skproduction-test node dist/scripts/seedTestUser.js
+          MONGODB_URI=mongodb://127.0.0.1:27017/skproduction-test?replicaSet=test-rs node dist/scripts/seedTestUser.js
         env:
-          MONGODB_URI: mongodb://127.0.0.1:27017/skproduction-test
+          MONGODB_URI: mongodb://127.0.0.1:27017/skproduction-test?replicaSet=test-rs
           NODE_ENV: test
 
       - name: Build & Start Frontend
@@ -183,10 +184,11 @@ jobs:
           install: false
           # Servers are already started above
           wait-on: 'http://127.0.0.1:3000'
-          spec: cypress/e2e/smoke-tests.cy.ts
+          spec: cypress/e2e/smoke-tests.cy.ts,cypress/e2e/admin-core-flows.cy.ts,cypress/e2e/repair-regression.cy.ts
         env:
           CYPRESS_baseUrl: http://127.0.0.1:3000
           CYPRESS_SKIP_TEST_USER_SEED: '1'
+          CYPRESS_NEXT_PUBLIC_API_URL: http://127.0.0.1:5001/api
 
       - name: Upload Logs & Structure
         if: always()
@@ -222,9 +224,9 @@ jobs:
 
       - name: Install dependencies
         run: |
-          npm install --legacy-peer-deps
-          cd client && npm install --legacy-peer-deps
-          cd ../server && npm install --legacy-peer-deps
+          npm ci --legacy-peer-deps
+          cd client && npm ci --legacy-peer-deps
+          cd ../server && npm ci --legacy-peer-deps
 
       - name: Build Client
         run: cd client && npm run build
@@ -235,3 +237,18 @@ jobs:
 
       - name: Build Server
         run: cd server && npm run build
+
+  mobile-checks:
+    name: Mobile Types & Offline Queue
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci --legacy-peer-deps
+        working-directory: mobile
+      - run: npm run type-check && npm test
+        working-directory: mobile

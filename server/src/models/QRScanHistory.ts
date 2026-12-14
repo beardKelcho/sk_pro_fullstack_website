@@ -1,7 +1,8 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
 export interface IQRScanHistory extends Document {
-  equipment: mongoose.Types.ObjectId; // Ekipman referansı
+  qrCode?: mongoose.Types.ObjectId;
+  equipment?: mongoose.Types.ObjectId; // Ekipman referansı
   scannedBy: mongoose.Types.ObjectId; // Tarayan kullanıcı
   action: 'VIEW' | 'CHECK_IN' | 'CHECK_OUT' | 'MAINTENANCE' | 'OTHER'; // Yapılan işlem
   relatedItem?: mongoose.Types.ObjectId; // İşlemle ilgili kayıt (Project, Maintenance vb.)
@@ -13,10 +14,11 @@ export interface IQRScanHistory extends Document {
 
 const QRScanHistorySchema: Schema = new Schema(
   {
+    qrCode: { type: Schema.Types.ObjectId, ref: 'QRCode', index: true },
     equipment: {
       type: Schema.Types.ObjectId,
       ref: 'Equipment',
-      required: [true, 'Ekipman referansı gereklidir'],
+      required: function (this: IQRScanHistory) { return !this.qrCode; },
       index: true,
     },
     scannedBy: {

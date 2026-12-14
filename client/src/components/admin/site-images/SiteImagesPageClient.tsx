@@ -1,5 +1,6 @@
 'use client';
 
+import { toast } from 'react-toastify';
 import React, { useState } from 'react';
 import { useSiteImages, useUploadSiteImage, useDeleteSiteImage, useDeleteMultipleSiteImages, SiteImage } from '@/hooks/useSiteContent';
 import AssetCard from '@/components/admin/media/AssetCard';
@@ -13,7 +14,7 @@ export default function SiteImagesPage() {
   const [isSelectionMode, setIsSelectionMode] = useState(false);
 
   // Fetch images matches hook signature
-  const { data: imagesData, isLoading } = useSiteImages(selectedCategory === 'all' ? undefined : selectedCategory);
+  const { data: imagesData, isLoading, error, refetch } = useSiteImages(selectedCategory === 'all' ? undefined : selectedCategory);
   const images = imagesData?.images || [];
 
   const uploadImageMutation = useUploadSiteImage();
@@ -27,15 +28,15 @@ export default function SiteImagesPage() {
     // Sequential upload for simplicity, parallel could be better but riskier for rate limits
     for (const file of files) {
       const formData = new FormData();
-      formData.append('image', file);
       formData.append('category', uploadCategory);
+      formData.append('image', file);
       await uploadImageMutation.mutateAsync(formData);
     }
   };
 
   const handleDelete = async (id: string) => {
     if (confirm('Bu görseli silmek istediğinize emin misiniz?')) {
-      deleteImageMutation.mutate(id);
+      deleteImageMutation.mutate(id, { onError: () => toast.error('Görsel silinemedi. Tekrar deneyin.') });
     }
   };
 
@@ -54,9 +55,11 @@ export default function SiteImagesPage() {
   const handleDeleteSelected = async () => {
     if (selectedIds.size === 0) return;
     if (confirm(`Seçili ${selectedIds.size} görseli silmek istediğinize emin misiniz?`)) {
-      await deleteMultipleMutation.mutateAsync(Array.from(selectedIds));
-      setSelectedIds(new Set());
-      setIsSelectionMode(false);
+      try {
+        await deleteMultipleMutation.mutateAsync(Array.from(selectedIds));
+        setSelectedIds(new Set());
+        setIsSelectionMode(false);
+      } catch { toast.error('Görseller silinemedi. Seçiminiz korundu.'); }
     }
   };
 
@@ -84,6 +87,7 @@ export default function SiteImagesPage() {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
+      {error && <div role="alert">Görseller yüklenemedi. <button onClick={() => refetch()}>Tekrar Dene</button></div>}
       {/* Header */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
@@ -93,6 +97,7 @@ export default function SiteImagesPage() {
 
         <div className="flex items-center gap-3">
           <select
+            aria-label="Yükleme hedefi"
             value={uploadCategory}
             onChange={e => setUploadCategory(e.target.value as any)}
             className="bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition-all dark:text-white"
@@ -115,7 +120,7 @@ export default function SiteImagesPage() {
           {categories.map((cat) => (
             <button
               key={cat.key}
-              onClick={() => setSelectedCategory(cat.key)}
+              onClick={() => { setSelectedIds(new Set()); setSelectedCategory(cat.key); }}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all whitespace-nowrap
                 ${selectedCategory === cat.key
                   ? 'bg-white dark:bg-gray-700 text-blue-600 dark:text-blue-400 shadow-sm'

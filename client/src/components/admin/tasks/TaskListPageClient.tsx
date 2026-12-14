@@ -191,7 +191,7 @@ export default function TaskList() {
           description: item.description || '',
           priority: mapBackendPriorityToFrontend(item.priority),
           status: mapBackendStatusToFrontend(item.status),
-          dueDate: item.dueDate || '',
+          dueDate: item.dueDate?.slice(0, 10) || '',
           assignedToId: typeof item.assignedTo === 'string' ? item.assignedTo : item.assignedTo?._id || item.assignedTo?.id || '',
           assignedToName: typeof item.assignedTo === 'object' && item.assignedTo ? item.assignedTo.name || '' : '',
           assignedToRole: typeof item.assignedTo === 'object' && item.assignedTo ? item.assignedTo.role || '' : '',

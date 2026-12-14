@@ -1,5 +1,6 @@
 import webpush from 'web-push';
-import PushSubscription from '../models/PushSubscription';
+import PushSubscription, { IPushSubscription } from '../models/PushSubscription';
+import axios from 'axios';
 import logger from './logger';
 
 let vapidConfigured = false;
@@ -45,6 +46,25 @@ export interface PushNotificationPayload {
   }>;
 }
 
+async function deliver(subscription: IPushSubscription, payload: string): Promise<boolean> {
+  if (subscription.type === 'expo') {
+    const { title, body, data } = JSON.parse(payload);
+    const response = await axios.post<{ data?: { status?: string; message?: string; details?: { error?: string } } }>('https://exp.host/--/api/v2/push/send', {
+      to: subscription.endpoint, title, body, data, sound: 'default', channelId: 'default',
+    }, { timeout: 15000, headers: { 'Content-Type': 'application/json', ...(process.env.EXPO_ACCESS_TOKEN ? { Authorization: `Bearer ${process.env.EXPO_ACCESS_TOKEN}` } : {}) } });
+    const ticket = response.data?.data;
+    if (ticket?.status === 'error') {
+      if (ticket.details?.error === 'DeviceNotRegistered') await PushSubscription.findByIdAndDelete(subscription._id);
+      throw new Error(ticket.message || 'Expo bildirimi kabul etmedi');
+    }
+    if (ticket?.status !== 'ok') throw new Error('Expo geçersiz yanıt döndürdü');
+    return true;
+  }
+  if (!ensureVapidConfigured()) return false;
+  await webpush.sendNotification({ endpoint: subscription.endpoint, keys: subscription.keys }, payload);
+  return true;
+}
+
 /**
  * Kullanıcıya push notification gönder
  */
@@ -53,9 +73,6 @@ export const sendPushNotification = async (
   payload: PushNotificationPayload
 ): Promise<boolean> => {
   try {
-    if (!ensureVapidConfigured()) {
-      return false;
-    }
 
     // Kullanıcının tüm subscription'larını al
     const subscriptions = await PushSubscription.find({ userId });
@@ -80,17 +97,7 @@ export const sendPushNotification = async (
     const results = await Promise.allSettled(
       subscriptions.map(async (subscription) => {
         try {
-          await webpush.sendNotification(
-            {
-              endpoint: subscription.endpoint,
-              keys: {
-                p256dh: subscription.keys.p256dh,
-                auth: subscription.keys.auth,
-              },
-            },
-            notificationPayload
-          );
-          return true;
+          return await deliver(subscription, notificationPayload);
         } catch (error: unknown) {
           // Subscription geçersizse sil
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -139,9 +146,6 @@ export const broadcastPushNotification = async (
   payload: PushNotificationPayload
 ): Promise<{ success: number; failed: number }> => {
   try {
-    if (!ensureVapidConfigured()) {
-      return { success: 0, failed: 0 };
-    }
 
     const subscriptions = await PushSubscription.find({});
 
@@ -164,17 +168,7 @@ export const broadcastPushNotification = async (
     const results = await Promise.allSettled(
       subscriptions.map(async (subscription) => {
         try {
-          await webpush.sendNotification(
-            {
-              endpoint: subscription.endpoint,
-              keys: {
-                p256dh: subscription.keys.p256dh,
-                auth: subscription.keys.auth,
-              },
-            },
-            notificationPayload
-          );
-          return true;
+          return await deliver(subscription, notificationPayload);
         } catch (error: unknown) {
           // Subscription geçersizse sil
           // eslint-disable-next-line @typescript-eslint/no-explicit-any

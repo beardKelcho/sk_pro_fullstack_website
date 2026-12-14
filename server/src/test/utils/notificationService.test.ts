@@ -41,6 +41,14 @@ describe('notificationService', () => {
       message: 'This is a test notification',
     };
 
+    it('respects in-app opt-out while keeping push independent', async () => {
+      (NotificationSettings.findOne as jest.Mock).mockResolvedValue({ inAppEnabled: false, pushEnabled: true });
+      await createNotification(baseParams);
+      expect(Notification.create).not.toHaveBeenCalled();
+      expect(realtimeHub.sendToUser).not.toHaveBeenCalled();
+      expect(pushNotificationService.sendPushNotification).toHaveBeenCalledTimes(1);
+    });
+
     it('should create a notification', async () => {
       const mockNotification = {
         _id: mockNotificationId,

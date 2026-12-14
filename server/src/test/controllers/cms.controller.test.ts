@@ -67,7 +67,7 @@ describe('cms.controller sync behaviour', () => {
         imageUrl: 'https://res.cloudinary.com/demo/about.jpg',
         stats: [{ label: 'Proje', value: '100+' }],
       },
-      { new: true, upsert: true, runValidators: true }
+      { returnDocument: 'after', upsert: true, runValidators: true }
     );
     expect(SiteContent.findOneAndUpdate).toHaveBeenCalledWith(
       { section: 'about' },
@@ -82,7 +82,7 @@ describe('cms.controller sync behaviour', () => {
           stats: [{ label: 'Proje', value: '100+' }],
         },
       }),
-      { new: true, upsert: true, runValidators: true }
+      { returnDocument: 'after', upsert: true, runValidators: true }
     );
     expect(res.status).toHaveBeenCalledWith(200);
   });
@@ -120,7 +120,7 @@ describe('cms.controller sync behaviour', () => {
           linkedin: 'https://www.linkedin.com/company/skpro/',
         },
       },
-      { new: true, upsert: true, runValidators: true }
+      { returnDocument: 'after', upsert: true, runValidators: true }
     );
     expect(SiteContent.findOneAndUpdate).toHaveBeenCalledWith(
       { section: 'contact' },
@@ -139,7 +139,7 @@ describe('cms.controller sync behaviour', () => {
           },
         },
       }),
-      { new: true, upsert: true, runValidators: true }
+      { returnDocument: 'after', upsert: true, runValidators: true }
     );
     expect(res.status).toHaveBeenCalledWith(200);
   });

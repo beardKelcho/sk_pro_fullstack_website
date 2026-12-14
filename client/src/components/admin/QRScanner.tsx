@@ -28,61 +28,79 @@ export default function QRScanner({
   location
 }: QRScannerProps) {
   const [isScanning, setIsScanning] = useState(false);
+  const [changingCamera, setChangingCamera] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const alive = useRef(true);
   const [error, setError] = useState<string | null>(null);
   const scannerRef = useRef<Html5Qrcode | null>(null);
+  const processing = useRef(false);
   const scanMutation = useScanQRCode();
 
+  const release = async (scanner: Html5Qrcode) => {
+    try {
+      if (scanner.isScanning) await scanner.stop();
+      scanner.clear();
+    } catch (err) {
+      logger.error('Kamera kapatılamadı', err);
+    }
+  };
+
   useEffect(() => {
+    alive.current = true;
     return () => {
-      // Component unmount olduğunda scanner'ı temizle
-      if (scannerRef.current) {
-        scannerRef.current.stop().catch(() => undefined);
-      }
+      alive.current = false;
+      const scanner = scannerRef.current;
+      scannerRef.current = null;
+      if (scanner?.isScanning) void release(scanner);
     };
   }, []);
 
   const startScanning = async () => {
+    if (scannerRef.current || processing.current || changingCamera) return;
+    setChangingCamera(true);
+    setError(null);
     try {
-      setError(null);
       const scanner = new Html5Qrcode('qr-reader');
       scannerRef.current = scanner;
-
       await scanner.start(
-        { facingMode: 'environment' }, // Arka kamera
-        {
-          fps: 10,
-          qrbox: { width: 250, height: 250 },
+        { facingMode: 'environment' },
+        { fps: 10, qrbox: (width, height) => {
+          const size = Math.min(250, Math.floor(Math.min(width, height) * 0.85));
+          return { width: size, height: size };
+        } },
+        decoded => {
+          if (scannerRef.current === scanner) void handleQRCodeScanned(decoded);
         },
-        (decodedText) => {
-          // QR kod okundu
-          handleQRCodeScanned(decodedText);
-        },
-        (_errorMessage) => {
-          // Hata mesajı (genellikle okuma devam ederken)
-        }
+        undefined
       );
-
+      // A user may dismiss the dialog while the browser asks for permission.
+      if (scannerRef.current !== scanner) {
+        if (scanner.isScanning) await release(scanner);
+        return;
+      }
       setIsScanning(true);
-    } catch (err: any) {
-      setError(err.message || 'Kamera başlatılamadı');
-      toast.error('Kamera başlatılamadı. Lütfen kamera iznini kontrol edin.');
+    } catch {
+      const scanner = scannerRef.current;
+      scannerRef.current = null;
+      if (scanner) await release(scanner);
+      if (alive.current) setError('Kamera başlatılamadı. İzni kontrol edin veya kodu elle girin.');
+    } finally {
+      if (alive.current) setChangingCamera(false);
     }
   };
 
   const stopScanning = async () => {
-    if (scannerRef.current) {
-      try {
-        await scannerRef.current.stop();
-        await scannerRef.current.clear();
-        scannerRef.current = null;
-        setIsScanning(false);
-      } catch (err) {
-        logger.error('Scanner durdurma hatası:', err);
-      }
+    const scanner = scannerRef.current;
+    scannerRef.current = null;
+    if (!scanner) return;
+    setChangingCamera(true);
+    await release(scanner);
+    if (alive.current) {
+      setIsScanning(false);
+      setChangingCamera(false);
     }
   };
 
-  // Helper to parse QR content that might be JSON
   const parseQRContent = (content: string): string => {
     try {
       const parsed = JSON.parse(content);
@@ -100,16 +118,25 @@ export default function QRScanner({
   };
 
   const handleQRCodeScanned = async (qrContent: string) => {
+    if (processing.current) return;
+    processing.current = true;
+    setBusy(true);
     try {
       // Scanner'ı durdur
       await stopScanning();
 
       // Parse content (e.g., extract ID from JSON)
-      const cleanContent = parseQRContent(qrContent);
+      if (!alive.current) return;
+      const cleanContent = parseQRContent(qrContent.trim());
+      if (typeof cleanContent !== 'string' || !cleanContent.trim()) {
+        setError('Geçerli bir ekipman kodu girin.');
+        return;
+      }
       logger.info('QR Parsed', { original: qrContent, parsed: cleanContent });
 
       // Kasa QR Code check (CASE- ile başlıyorsa)
       if (typeof cleanContent === 'string' && cleanContent.startsWith('CASE-')) {
+        if (!window.confirm('Bu kasadaki ekipmanlar kasaya bağlı projeye hemen atanacak. Devam edilsin mi?')) return;
         await processCaseQR(cleanContent);
         toast.success('Kasa başarıyla işlendi ve projeye atandı!');
         if (onScanSuccess) onScanSuccess({ success: true, isCase: true, qr: cleanContent });
@@ -127,7 +154,11 @@ export default function QRScanner({
         location,
       });
 
-      toast.success('QR kod başarıyla tarandı!');
+      if (!result.equipment) {
+        setError('Bu bir ekipman etiketi değil. Lütfen ekipman QR kodunu tarayın.');
+        return;
+      }
+      setError(null);
 
       if (onScanSuccess) {
         onScanSuccess(result);
@@ -139,10 +170,9 @@ export default function QRScanner({
     } catch (err: any) {
       logger.error('Scan Error:', err);
       toast.error(err.response?.data?.message || err.message || 'QR kod taranırken bir hata oluştu');
-      // Hata durumunda tekrar taramaya başla
-      setTimeout(() => {
-        startScanning();
-      }, 2000);
+    } finally {
+      processing.current = false;
+      if (alive.current) setBusy(false);
     }
   };
 
@@ -154,8 +184,11 @@ export default function QRScanner({
         <div className="flex justify-between items-center mb-4">
           <h2 className="text-xl font-bold text-gray-900 dark:text-white">QR Kod Tarama</h2>
           <button
+            type="button"
+            aria-label="QR tarayıcıyı kapat"
+            disabled={busy}
             onClick={() => {
-              stopScanning();
+              void stopScanning();
               if (onClose) onClose();
             }}
             className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
@@ -177,6 +210,8 @@ export default function QRScanner({
         <div className="flex gap-2 mb-4">
           {!isScanning ? (
             <button
+              type="button"
+              disabled={busy || changingCamera}
               onClick={startScanning}
               className="flex-1 bg-black text-white px-4 py-2 rounded hover:bg-gray-800"
             >
@@ -184,6 +219,8 @@ export default function QRScanner({
             </button>
           ) : (
             <button
+              type="button"
+              disabled={busy || changingCamera}
               onClick={stopScanning}
               className="flex-1 bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700"
             >
@@ -198,6 +235,7 @@ export default function QRScanner({
             <input
               type="text"
               name="qrContent"
+              disabled={busy}
               placeholder="QR kod içeriğini girin"
               className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded dark:bg-gray-700 dark:text-white"
               onKeyDown={(e) => {
@@ -215,7 +253,7 @@ export default function QRScanner({
             />
             <button
               type="button"
-              disabled={scanMutation.isPending}
+              disabled={busy}
               onClick={(e) => {
                 e.preventDefault();
                 // Find sibling input
@@ -228,7 +266,7 @@ export default function QRScanner({
               }}
               className="bg-black text-white px-4 py-2 rounded hover:bg-gray-800 disabled:opacity-50"
             >
-              {scanMutation.isPending ? 'Taranıyor...' : 'Tara'}
+              {busy ? 'Taranıyor...' : 'Tara'}
             </button>
           </div>
         </div>

@@ -1,8 +1,8 @@
 import { Request, Response, NextFunction } from 'express';
-import { AnyZodObject, ZodError } from 'zod';
+import { ZodType, ZodError } from 'zod';
 import logger from '../utils/logger';
 
-export const validate = (schema: AnyZodObject) => (req: Request, res: Response, next: NextFunction) => {
+export const validate = (schema: ZodType) => (req: Request, res: Response, next: NextFunction) => {
     try {
         // Validate request body, query, and params merged or just body? 
         // Usually validation targets body. Query/Params can be separate.
@@ -14,7 +14,7 @@ export const validate = (schema: AnyZodObject) => (req: Request, res: Response, 
     } catch (error) {
         if (error instanceof ZodError) {
             // Map Zod issues to a user-friendly format
-            const errors = error.errors.map(err => ({
+            const errors = error.issues.map(err => ({
                 field: err.path.join('.'),
                 message: err.message
             }));

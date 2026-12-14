@@ -27,7 +27,7 @@ describe('User Service Testleri', () => {
 
       const result = await userService.getAllUsers();
 
-      expect(apiClient.get).toHaveBeenCalledWith('/users');
+      expect(apiClient.get).toHaveBeenCalledWith('/users', { params: undefined });
       expect(result.users).toHaveLength(2);
     });
 

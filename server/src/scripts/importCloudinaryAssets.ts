@@ -132,7 +132,7 @@ const main = async () => {
         publicId: asset.public_id,
         createdAt: asset.created_at ? new Date(asset.created_at) : new Date(),
       },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
     );
     mediaUpserts += 1;
   }
@@ -151,7 +151,7 @@ const main = async () => {
         isActive: true,
         createdAt: resource.created_at ? new Date(resource.created_at) : new Date(),
       },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
     );
     siteImageOrder += 1;
     siteImageUpserts += 1;

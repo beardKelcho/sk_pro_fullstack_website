@@ -2,6 +2,8 @@ import { User } from '../models';
 import { IUser } from '../models/User';
 import mongoose from 'mongoose';
 import { AppError } from '../types/common';
+import { issuePasswordLink } from './passwordReset.service';
+import PasswordReset from '../models/PasswordReset';
 import { sendUserInviteEmail } from '../utils/emailService';
 import { notifyUser } from '../utils/notificationService';
 import logger from '../utils/logger';
@@ -20,12 +22,26 @@ export interface CreateUserData {
     role?: string;
     isActive?: boolean;
     phone?: string;
+    department?: string;
+    bio?: string;
+    skills?: string[];
+    emergencyContact?: string;
+    city?: string;
+    district?: string;
     address?: string;
     permissions?: string[];
     inviterName?: string;
 }
 
 export interface UpdateUserData {
+    phone?: string;
+    department?: string;
+    bio?: string;
+    skills?: string[];
+    emergencyContact?: string;
+    city?: string;
+    district?: string;
+    address?: string;
     name?: string;
     email?: string;
     password?: string;
@@ -47,10 +63,10 @@ class UserService {
         excludeRole?: string,
         isActive?: boolean
     ): Promise<PaginatedUsers> {
-        const filters: mongoose.FilterQuery<IUser> = {};
+        const filters: mongoose.QueryFilter<IUser> = {};
 
         if (role) {
-            filters.role = role;
+            filters.role = role as IUser['role'];
         } else if (excludeRole) {
             filters.role = { $ne: excludeRole } as unknown as IUser['role'];
         }
@@ -120,29 +136,32 @@ class UserService {
             name: data.name,
             email: data.email,
             password: data.password,
-            role: data.role || 'TEKNISYEN',
+            role: (data.role || 'TEKNISYEN') as IUser['role'],
             isActive: data.isActive ?? true,
             phone: data.phone,
+            department: data.department,
+            bio: data.bio,
+            skills: data.skills,
+            emergencyContact: data.emergencyContact,
+            city: data.city,
+            district: data.district,
             address: data.address,
             permissions: data.permissions || [],
         });
 
-        // Send Invite Email
-        // Warning: password is now hashed in user object, so we must use the original password passed in data
-        // CAUTION: passing raw password. This is legacy behavior found in controller.
         const inviterName = data.inviterName || 'Sistem';
-
-        try {
-            await sendUserInviteEmail(
-                user.email,
-                user.name,
-                inviterName,
-                user.role,
-                data.password // Use original password
-            );
-        } catch (err: unknown) {
-            logger.error('Kullanıcı davet email gönderme hatası:', err);
-            // Non-blocking
+        if (user.isActive && process.env.SMTP_USER && process.env.SMTP_PASSWORD) {
+            try {
+                const { url, tokenHash } = await issuePasswordLink(user._id);
+                let sent = false;
+                try {
+                    sent = await sendUserInviteEmail(user.email, user.name, inviterName, user.role, url);
+                } finally {
+                    if (!sent) await PasswordReset.deleteOne({ userId: user._id, tokenHash });
+                }
+            } catch {
+                logger.warn('Kullanıcı oluşturuldu ancak davet iletilemedi', { userId: user._id });
+            }
         }
 
         try {
@@ -174,6 +193,14 @@ class UserService {
             throw new AppError('Kullanıcı bulunamadı', 404);
         }
 
+        if (data.department !== undefined) user.department = data.department;
+        if (data.bio !== undefined) user.bio = data.bio;
+        if (data.skills !== undefined) user.skills = data.skills;
+        if (data.emergencyContact !== undefined) user.emergencyContact = data.emergencyContact;
+        if (data.city !== undefined) user.city = data.city;
+        if (data.district !== undefined) user.district = data.district;
+        if (data.phone !== undefined) user.phone = data.phone;
+        if (data.address !== undefined) user.address = data.address;
         if (data.name) user.name = data.name;
         if (data.email) user.email = data.email;
         if (data.role) user.role = data.role as IUser['role'];

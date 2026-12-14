@@ -10,19 +10,6 @@ import apiClient from './api/axios';
 import { useQuery } from '@tanstack/react-query';
 import { CacheStrategies, QueryKeys } from '@/config/queryConfig';
 
-const shouldUseMockData = (error: unknown): boolean => {
-  if (!error || typeof error !== 'object') {
-    return false;
-  }
-
-  const apiError = error as {
-    response?: { status?: number };
-    code?: string;
-  };
-
-  return apiError.response?.status === 404 || apiError.code === 'ERR_NETWORK';
-};
-
 /**
  * Performance metrikleri interface'i
  * @interface PerformanceMetrics
@@ -67,9 +54,9 @@ export interface UserActivityMetrics {
  */
 export interface MonitoringDashboardData {
   performance: {
-    averagePageLoadTime: number;
+    averagePageLoadTime: number | null;
     averageApiResponseTime: number;
-    p95PageLoadTime: number;
+    p95PageLoadTime: number | null;
     p95ApiResponseTime: number;
   };
   apiMetrics: {
@@ -151,10 +138,6 @@ export const getPerformanceMetrics = async (
     const res = await apiClient.get('/monitoring/performance', { params });
     return res.data.metrics || [];
   } catch (error: unknown) {
-    // Backend endpoint henüz yoksa mock data döndür
-    if (shouldUseMockData(error)) {
-      return getMockPerformanceMetrics(timeRange);
-    }
     throw new Error('Performance metrikleri alınamadı');
   }
 };
@@ -184,10 +167,6 @@ export const getApiResponseMetrics = async (
     const res = await apiClient.get('/monitoring/api-metrics', { params });
     return res.data.metrics || [];
   } catch (error: unknown) {
-    // Backend endpoint henüz yoksa mock data döndür
-    if (shouldUseMockData(error)) {
-      return getMockApiResponseMetrics(timeRange);
-    }
     throw new Error('API metrikleri alınamadı');
   }
 };
@@ -217,10 +196,6 @@ export const getUserActivityMetrics = async (
     const res = await apiClient.get('/monitoring/user-activity', { params });
     return res.data.metrics || [];
   } catch (error: unknown) {
-    // Backend endpoint henüz yoksa mock data döndür
-    if (shouldUseMockData(error)) {
-      return getMockUserActivityMetrics(timeRange);
-    }
     throw new Error('User activity metrikleri alınamadı');
   }
 };
@@ -249,112 +224,9 @@ export const getMonitoringDashboard = async (
     });
     return res.data;
   } catch (error: unknown) {
-    // Backend endpoint henüz yoksa mock data döndür
-    if (shouldUseMockData(error)) {
-      return getMockMonitoringDashboard(timeRange);
-    }
     throw new Error('Monitoring dashboard verileri alınamadı');
   }
 };
-
-/**
- * Mock performance metrics (backend endpoint yoksa kullanılır)
- * @private
- */
-function getMockPerformanceMetrics(timeRange: '1h' | '24h' | '7d' | '30d'): PerformanceMetrics[] {
-  const points = timeRange === '1h' ? 12 : timeRange === '24h' ? 24 : timeRange === '7d' ? 7 : 30;
-
-  return Array.from({ length: points }, () => ({
-    pageLoadTime: 800 + Math.random() * 400,
-    apiResponseTime: 150 + Math.random() * 100,
-    renderTime: 200 + Math.random() * 150,
-    memoryUsage: 50 + Math.random() * 30,
-    cpuUsage: 20 + Math.random() * 40,
-  }));
-}
-
-/**
- * Mock API response metrics (backend endpoint yoksa kullanılır)
- * @private
- */
-function getMockApiResponseMetrics(timeRange: '1h' | '24h' | '7d' | '30d'): ApiResponseMetrics[] {
-  const endpoints = ['/api/equipment', '/api/projects', '/api/tasks', '/api/users', '/api/dashboard/stats'];
-  const methods = ['GET', 'POST', 'PUT', 'DELETE'];
-
-  return Array.from({ length: 50 }, () => ({
-    endpoint: endpoints[Math.floor(Math.random() * endpoints.length)],
-    method: methods[Math.floor(Math.random() * methods.length)],
-    responseTime: 100 + Math.random() * 300,
-    statusCode: Math.random() > 0.1 ? 200 : [400, 401, 403, 404, 500][Math.floor(Math.random() * 5)],
-    timestamp: new Date(Date.now() - Math.random() * (timeRange === '1h' ? 3600000 : timeRange === '24h' ? 86400000 : timeRange === '7d' ? 604800000 : 2592000000)).toISOString(),
-  }));
-}
-
-/**
- * Mock user activity metrics (backend endpoint yoksa kullanılır)
- * @private
- */
-function getMockUserActivityMetrics(timeRange: '1h' | '24h' | '7d' | '30d'): UserActivityMetrics[] {
-  return Array.from({ length: 10 }, (_, i) => ({
-    userId: `user${i + 1}`,
-    sessionId: `session${i + 1}`,
-    pageViews: Math.floor(Math.random() * 50) + 1,
-    actions: Math.floor(Math.random() * 100) + 10,
-    duration: Math.floor(Math.random() * 3600000) + 60000, // 1 dakika - 1 saat
-    timestamp: new Date(Date.now() - Math.random() * (timeRange === '1h' ? 3600000 : timeRange === '24h' ? 86400000 : timeRange === '7d' ? 604800000 : 2592000000)).toISOString(),
-  }));
-}
-
-/**
- * Mock monitoring dashboard data (backend endpoint yoksa kullanılır)
- * @private
- */
-function getMockMonitoringDashboard(timeRange: '1h' | '24h' | '7d' | '30d'): MonitoringDashboardData {
-  void timeRange;
-  return {
-    performance: {
-      averagePageLoadTime: 850,
-      averageApiResponseTime: 180,
-      p95PageLoadTime: 1200,
-      p95ApiResponseTime: 350,
-    },
-    apiMetrics: {
-      totalRequests: 1250,
-      successRate: 95.5,
-      errorRate: 4.5,
-      averageResponseTime: 180,
-      slowestEndpoints: [
-        { endpoint: '/api/projects', averageTime: 320, requestCount: 150 },
-        { endpoint: '/api/equipment', averageTime: 280, requestCount: 200 },
-        { endpoint: '/api/dashboard/stats', averageTime: 250, requestCount: 100 },
-        { endpoint: '/api/tasks', averageTime: 220, requestCount: 180 },
-        { endpoint: '/api/users', averageTime: 190, requestCount: 120 },
-      ],
-    },
-    userActivity: {
-      activeUsers: 25,
-      totalSessions: 45,
-      averageSessionDuration: 1800000, // 30 dakika
-      topPages: [
-        { path: '/admin/dashboard', views: 120 },
-        { path: '/admin/projects', views: 85 },
-        { path: '/admin/inventory', views: 70 },
-        { path: '/admin/tasks', views: 55 },
-        { path: '/admin/users', views: 40 },
-      ],
-    },
-    errors: {
-      totalErrors: 56,
-      errorRate: 4.5,
-      topErrors: [
-        { message: 'Network request failed', count: 20, lastOccurred: new Date().toISOString() },
-        { message: 'Unauthorized access', count: 15, lastOccurred: new Date().toISOString() },
-        { message: 'Resource not found', count: 12, lastOccurred: new Date().toISOString() },
-        { message: 'Validation error', count: 9, lastOccurred: new Date().toISOString() },
-      ],
-    },
-  };
-}
 
 /**
  * React Query hook - Performance metriklerini getirir

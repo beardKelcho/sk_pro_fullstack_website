@@ -29,14 +29,6 @@ const customJestConfig = {
   testPathIgnorePatterns: [
     '/node_modules/',
     '/.next/',
-    // Legacy / flaky test suites (API client refactor + UI metin değişimleri sonrası güncellenecek)
-    '<rootDir>/src/__tests__/services/',
-    '<rootDir>/src/__tests__/pages/',
-    '<rootDir>/src/__tests__/components/LazyImage.test.tsx',
-    '<rootDir>/src/__tests__/components/ErrorBoundary.test.tsx',
-    '<rootDir>/src/__tests__/utils/imageUrl.test.ts',
-    '<rootDir>/src/__tests__/utils/apiErrorHandler.test.ts',
-    '<rootDir>/src/components/ui/__tests__/ErrorStates.test.tsx',
   ],
   collectCoverageFrom: [
     'src/**/*.{js,jsx,ts,tsx}',

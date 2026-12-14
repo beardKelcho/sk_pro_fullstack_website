@@ -4,13 +4,9 @@ import {
   rollbackToVersion,
 } from '@/services/versionHistoryService';
 import apiClient from '@/services/api/axios';
-import { handleApiError } from '@/utils/apiErrorHandler';
-import logger from '@/utils/logger';
 
 // Mock dependencies
 jest.mock('@/services/api/axios');
-jest.mock('@/utils/apiErrorHandler');
-jest.mock('@/utils/logger');
 
 describe('versionHistoryService', () => {
   const mockVersion = {
@@ -49,14 +45,11 @@ describe('versionHistoryService', () => {
     it('should handle API errors', async () => {
       const mockError = new Error('API Error');
       (apiClient.get as jest.Mock).mockRejectedValue(mockError);
-      (handleApiError as jest.Mock).mockReturnValue(mockError);
 
       await expect(
         getResourceVersionHistory('Equipment', 'equipment1')
-      ).rejects.toThrow();
+      ).rejects.toBe(mockError);
 
-      expect(handleApiError).toHaveBeenCalledWith(mockError);
-      expect(logger.error).toHaveBeenCalled();
     });
   });
 
@@ -75,11 +68,9 @@ describe('versionHistoryService', () => {
     it('should handle API errors', async () => {
       const mockError = new Error('API Error');
       (apiClient.get as jest.Mock).mockRejectedValue(mockError);
-      (handleApiError as jest.Mock).mockReturnValue(mockError);
 
-      await expect(getVersionById('version1')).rejects.toThrow();
+      await expect(getVersionById('version1')).rejects.toBe(mockError);
 
-      expect(handleApiError).toHaveBeenCalledWith(mockError);
     });
   });
 
@@ -99,11 +90,9 @@ describe('versionHistoryService', () => {
     it('should handle API errors', async () => {
       const mockError = new Error('API Error');
       (apiClient.post as jest.Mock).mockRejectedValue(mockError);
-      (handleApiError as jest.Mock).mockReturnValue(mockError);
 
-      await expect(rollbackToVersion('Equipment', 'equipment1', 1)).rejects.toThrow();
+      await expect(rollbackToVersion('Equipment', 'equipment1', 1)).rejects.toBe(mockError);
 
-      expect(handleApiError).toHaveBeenCalledWith(mockError);
     });
   });
 });

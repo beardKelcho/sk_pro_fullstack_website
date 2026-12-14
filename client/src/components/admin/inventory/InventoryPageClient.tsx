@@ -73,7 +73,9 @@ export default function InventoryPage() {
         }
     };
 
+    const latestRequest = useRef(0);
     const fetchData = useCallback(async (pageToFetch = 1, append = false) => {
+        const request = ++latestRequest.current;
         if (!append) setLoading(true);
         else setIsFetchingNextPage(true);
 
@@ -87,6 +89,7 @@ export default function InventoryPage() {
                 location: selectedLocation
             });
 
+            if (request !== latestRequest.current) return;
             if (append) {
                 setItems(prev => {
                     // Prevent duplicates in StrictMode
@@ -98,10 +101,14 @@ export default function InventoryPage() {
             }
             setPagination({ fetchPage: pageToFetch, total: res.pagination.total });
         } catch (error) {
+            if (request !== latestRequest.current) return;
+            setPagination(prev => ({ ...prev, total: 0 }));
             toast.error('Veriler yüklenirken hata oluştu');
         } finally {
-            setLoading(false);
-            setIsFetchingNextPage(false);
+            if (request === latestRequest.current) {
+                setLoading(false);
+                setIsFetchingNextPage(false);
+            }
         }
     }, [search, selectedCategory, selectedLocation]);
 
@@ -110,7 +117,9 @@ export default function InventoryPage() {
     }, []);
 
     useEffect(() => {
-        // Debounce search/filters triggering fetch
+        latestRequest.current++;
+        setLoading(true);
+        setIsFetchingNextPage(false);
         const timer = setTimeout(() => {
             fetchData(1, false);
         }, 300);
@@ -123,9 +132,10 @@ export default function InventoryPage() {
                 const inventoryService = await getInventoryService();
                 await inventoryService.deleteItem(id);
                 toast.success('Ekipman başarıyla silindi');
-                setItems(prev => prev.filter(item => item._id !== id));
+                await fetchData();
             } catch (error) {
-                toast.error('Silme işlemi sırasında bir hata oluştu');
+                const message = (error as { response?: { data?: { message?: string } } }).response?.data?.message;
+                toast.error(message || 'Silme işlemi sırasında bir hata oluştu');
             }
         }
     };
@@ -211,7 +221,7 @@ export default function InventoryPage() {
         columnHelper.accessor('status', {
             header: 'Durum',
             size: 120,
-            cell: info => getStatusBadge(info.getValue())
+            cell: info => getStatusBadge(info.getValue() === 'AVAILABLE' && info.row.original.quantity === 0 ? 'Stokta yok' : info.getValue())
         }),
         columnHelper.display({
             id: 'actions',
@@ -221,7 +231,7 @@ export default function InventoryPage() {
                 const item = info.row.original;
                 return (
                     <div className="flex items-center justify-end gap-1">
-                        {item.status === 'AVAILABLE' && (
+                        {item.status === 'AVAILABLE' && item.quantity > 0 && (
                             <button data-testid={`inventory-assign-${item._id}`} onClick={() => setAssignItem(item)} className="p-2 text-cyan-600 hover:bg-cyan-50 dark:hover:bg-cyan-900/20 rounded-lg tooltip" title="Projeye Çık">
                                 <ArrowUpRight className="w-5 h-5" />
                             </button>
@@ -270,12 +280,12 @@ export default function InventoryPage() {
 
         if (
             lastItem.index >= items.length - 1 &&
-            !isFetchingNextPage &&
-            items.length < pagination.total
+            !loading && !isFetchingNextPage &&
+            pagination.fetchPage * 50 < pagination.total
         ) {
             fetchData(pagination.fetchPage + 1, true);
         }
-    }, [virtualItems, isFetchingNextPage, items.length, pagination.total, fetchData, pagination.fetchPage]);
+    }, [virtualItems, loading, isFetchingNextPage, items.length, pagination.total, fetchData, pagination.fetchPage]);
 
 
     const paddingTop = virtualItems.length > 0 ? virtualItems[0]?.start || 0 : 0;
@@ -443,7 +453,7 @@ export default function InventoryPage() {
             {isAddModalOpen && (
                 <AddItemModal
                     isOpen={isAddModalOpen}
-                    onClose={() => setIsAddModalOpen(false)}
+                    onClose={() => { setIsAddModalOpen(false); void loadMeta(); }}
                     onSuccess={() => fetchData(1, false)}
                     categories={categories}
                     locations={locations}
@@ -453,10 +463,11 @@ export default function InventoryPage() {
             {editItem && (
                 <EditItemModal
                     isOpen={!!editItem}
-                    onClose={() => setEditItem(null)}
+                    onClose={() => { setEditItem(null); void loadMeta(); }}
                     onSuccess={() => fetchData(1, false)}
                     item={editItem}
                     categories={categories}
+                    locations={locations}
                 />
             )}
 

@@ -2,7 +2,7 @@ import apiClient from './axios';
 import { ProjectForm } from '@/types/project';
 
 export const projectApi = {
-  getAll: () => apiClient.get('/projects'),
+  getAll: (params?: { client?: string; page?: number; limit?: number }) => apiClient.get('/projects', { params }),
   getById: (id: string) => apiClient.get(`/projects/${id}`),
   create: (data: ProjectForm) => apiClient.post('/projects', data),
   update: (id: string, data: ProjectForm) => apiClient.put(`/projects/${id}`, data),

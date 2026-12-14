@@ -251,7 +251,7 @@ const templates: SeedTemplate[] = [
               <p><strong>{{inviterName}}</strong> sizi SK Production sistemine <strong>{{roleLabel}}</strong> rolü ile ekledi.</p>
               <div style="background-color: #f5f5f5; padding: 15px; border-radius: 5px; margin: 20px 0;">
                 <p><strong>Email:</strong> {{userEmail}}</p>
-                {{{temporaryPasswordHtml}}}
+                {{{setupHtml}}}
               </div>
               <p>Admin paneline giriş yapmak için:</p>
               <p style="text-align: center; margin: 20px 0;">
@@ -271,7 +271,7 @@ const templates: SeedTemplate[] = [
               <p><strong>{{inviterName}}</strong> added you to SK Production with the role <strong>{{roleLabel}}</strong>.</p>
               <div style="background-color: #f5f5f5; padding: 15px; border-radius: 5px; margin: 20px 0;">
                 <p><strong>Email:</strong> {{userEmail}}</p>
-                {{{temporaryPasswordHtml}}}
+                {{{setupHtml}}}
               </div>
               <p>To sign in to the admin panel:</p>
               <p style="text-align: center; margin: 20px 0;">

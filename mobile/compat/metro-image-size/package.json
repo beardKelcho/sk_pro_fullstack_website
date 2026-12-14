@@ -1,0 +1,9 @@
+{
+  "name": "@skpro/metro-image-size",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.cjs",
+  "peerDependencies": {
+    "image-size": "2.3.0"
+  }
+}

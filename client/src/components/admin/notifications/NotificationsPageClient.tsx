@@ -97,10 +97,7 @@ export default function NotificationsPage() {
   const handleMarkAsRead = async (notificationId: string) => {
     try {
       await markAsRead(notificationId);
-      setNotifications(notifications.map(n => 
-        n._id === notificationId ? { ...n, read: true, readAt: new Date().toISOString() } : n
-      ));
-      setUnreadCount(Math.max(0, unreadCount - 1));
+      await loadNotifications();
       toast.success('Bildirim okundu olarak işaretlendi');
     } catch (error: any) {
       toast.error('Bildirim güncellenirken bir hata oluştu');
@@ -110,8 +107,7 @@ export default function NotificationsPage() {
   const handleMarkAllAsRead = async () => {
     try {
       await markAllAsRead();
-      setNotifications(notifications.map(n => ({ ...n, read: true, readAt: new Date().toISOString() })));
-      setUnreadCount(0);
+      await loadNotifications();
       toast.success('Tüm bildirimler okundu olarak işaretlendi');
     } catch (error: any) {
       toast.error('Bildirimler güncellenirken bir hata oluştu');
@@ -121,11 +117,8 @@ export default function NotificationsPage() {
   const handleDelete = async (notificationId: string) => {
     try {
       await deleteNotification(notificationId);
-      const deletedNotification = notifications.find(n => n._id === notificationId);
-      if (deletedNotification && !deletedNotification.read) {
-        setUnreadCount(Math.max(0, unreadCount - 1));
-      }
-      setNotifications(notifications.filter(n => n._id !== notificationId));
+      if (notifications.length === 1 && page > 1) setPage(page - 1);
+      else await loadNotifications();
       toast.success('Bildirim silindi');
     } catch (error: any) {
       toast.error('Bildirim silinirken bir hata oluştu');

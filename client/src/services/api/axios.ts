@@ -23,9 +23,7 @@ const API_URL = getApiUrl();
 // Axios instance oluştur
 const apiClient = axios.create({
   baseURL: API_URL,
-  headers: {
-    'Content-Type': 'application/json',
-  },
+  // Axios sets JSON or multipart headers according to the request body.
   withCredentials: true,
   timeout: 30000,
 });

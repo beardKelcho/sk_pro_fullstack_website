@@ -3,9 +3,7 @@ import { AppError } from '../types/common';
 import { ReportSchedule } from '../models';
 import logger from '../utils/logger';
 import { logAction } from '../utils/auditLogger';
-import cron from 'node-cron';
-import { sendEmail } from '../utils/emailService';
-import { buildClientUrl } from '../config/clientOrigins';
+import { generateCronExpression, calculateNextRun, startScheduledReport, stopScheduledReport } from '../services/reportSchedule.service';
 
 /**
  * Tüm rapor zamanlamalarını getir
@@ -96,8 +94,8 @@ export const createReportSchedule = async (req: Request, res: Response) => {
       },
       filters: filters || {},
       format: format || 'PDF',
-      isActive: true,
-      nextRun,
+      isActive: req.body.isActive ?? true,
+      nextRun: req.body.isActive === false ? undefined : nextRun,
       createdBy: req.user?.id,
     });
 
@@ -113,7 +111,7 @@ export const createReportSchedule = async (req: Request, res: Response) => {
   } catch (error: unknown) {
     const appError = error as AppError;
     logger.error('Rapor zamanlaması oluşturma hatası:', error);
-    res.status(500).json({
+    res.status(appError.statusCode || 400).json({
       success: false,
       message: appError?.message || (error as Error)?.message || 'Rapor zamanlaması oluşturulamadı',
     });
@@ -137,10 +135,10 @@ export const updateReportSchedule = async (req: Request, res: Response) => {
       });
     }
 
-    const { name, recipients, schedule: scheduleData, filters, format, isActive } = req.body;
+    const { name, recipients, reportType, schedule: scheduleData, filters, format, isActive } = req.body;
 
     if (scheduleData) {
-      const cronExpression = generateCronExpression(scheduleData);
+      const cronExpression = generateCronExpression({ ...schedule.schedule, ...scheduleData });
       if (!cronExpression) {
         return res.status(400).json({
           success: false,
@@ -153,21 +151,23 @@ export const updateReportSchedule = async (req: Request, res: Response) => {
         ...scheduleData,
         cronExpression,
       };
-      schedule.nextRun = calculateNextRun(scheduleData);
+      schedule.type = schedule.schedule.frequency;
+
     }
 
-    if (name) schedule.name = name;
+    if (name !== undefined) schedule.name = name;
+    if (reportType !== undefined) schedule.reportType = reportType;
     if (recipients) schedule.recipients = Array.isArray(recipients) ? recipients : [recipients];
     if (filters) schedule.filters = filters;
     if (format) schedule.format = format;
     if (typeof isActive === 'boolean') schedule.isActive = isActive;
 
+    if (!schedule.isActive) schedule.nextRun = undefined;
+    else if (scheduleData || isActive === true) schedule.nextRun = calculateNextRun(schedule.schedule);
     await schedule.save();
 
     // Scheduled task'ı yeniden başlat
-    if (schedule.isActive) {
-      startScheduledReport(schedule);
-    }
+    startScheduledReport(schedule);
 
     await logAction(req, 'UPDATE', 'ReportSchedule', schedule._id.toString());
 
@@ -178,7 +178,7 @@ export const updateReportSchedule = async (req: Request, res: Response) => {
   } catch (error: unknown) {
     const appError = error as AppError;
     logger.error('Rapor zamanlaması güncelleme hatası:', error);
-    res.status(500).json({
+    res.status(appError.statusCode || 400).json({
       success: false,
       message: appError?.message || (error as Error)?.message || 'Rapor zamanlaması güncellenemedi',
     });
@@ -203,6 +203,7 @@ export const deleteReportSchedule = async (req: Request, res: Response) => {
     }
 
     await ReportSchedule.deleteOne({ _id: schedule._id });
+    stopScheduledReport(String(schedule._id));
 
     await logAction(req, 'DELETE', 'ReportSchedule', schedule._id.toString());
 
@@ -217,125 +218,6 @@ export const deleteReportSchedule = async (req: Request, res: Response) => {
       message: 'Rapor zamanlaması silinemedi',
     });
   }
-};
-
-/**
- * Cron expression oluştur
- */
-const generateCronExpression = (schedule: { frequency?: string; dayOfWeek?: number; dayOfMonth?: number; time?: string;[key: string]: unknown }): string | null => {
-  const { frequency, dayOfWeek, dayOfMonth, time } = schedule;
-
-  if (!time) return null;
-
-  const [hours, minutes] = time.split(':').map(Number);
-
-  if (frequency === 'WEEKLY' && dayOfWeek !== undefined) {
-    // Her hafta belirli bir gün, belirli saatte
-    return `${minutes} ${hours} * * ${dayOfWeek}`;
-  } else if (frequency === 'MONTHLY' && dayOfMonth !== undefined) {
-    // Her ay belirli bir gün, belirli saatte
-    return `${minutes} ${hours} ${dayOfMonth} * *`;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } else if ((schedule as any).cronExpression) {
-    // Custom cron expression
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return (schedule as any).cronExpression;
-  }
-
-  return null;
-};
-
-/**
- * Next run date hesapla
- */
-const calculateNextRun = (schedule: { frequency?: string; dayOfWeek?: number; dayOfMonth?: number; time?: string;[key: string]: unknown }): Date => {
-  const { frequency, dayOfWeek, dayOfMonth, time } = schedule;
-  const now = new Date();
-  const [hours, minutes] = time ? time.split(':').map(Number) : [9, 0];
-
-  if (frequency === 'WEEKLY' && dayOfWeek !== undefined) {
-    const nextRun = new Date(now);
-    const currentDay = nextRun.getDay();
-    const daysUntilNext = (dayOfWeek - currentDay + 7) % 7 || 7;
-    nextRun.setDate(nextRun.getDate() + daysUntilNext);
-    nextRun.setHours(hours, minutes, 0, 0);
-    return nextRun;
-  } else if (frequency === 'MONTHLY' && dayOfMonth !== undefined) {
-    const nextRun = new Date(now);
-    nextRun.setDate(dayOfMonth);
-    nextRun.setHours(hours, minutes, 0, 0);
-    if (nextRun < now) {
-      nextRun.setMonth(nextRun.getMonth() + 1);
-    }
-    return nextRun;
-  }
-
-  // Default: yarın saat 9:00
-  const nextRun = new Date(now);
-  nextRun.setDate(nextRun.getDate() + 1);
-  nextRun.setHours(9, 0, 0, 0);
-  return nextRun;
-};
-
-/**
- * Scheduled report task'ı başlat
- */
-const startScheduledReport = (schedule: unknown) => {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  if (!(schedule as any).schedule?.cronExpression) return;
-
-  // Mevcut task'ı durdur (eğer varsa)
-  // Not: Gerçek implementasyonda task ID'leri saklamak gerekir
-
-  // Yeni task başlat
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  cron.schedule((schedule as any).schedule.cronExpression, async () => {
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      logger.info(`Rapor zamanlaması çalıştırılıyor: ${(schedule as any).name}`);
-
-      // Rapor oluştur (export controller kullan)
-      // Bu kısım export controller'a göre implement edilmeli
-      // Şimdilik placeholder
-
-      // Email gönder
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const reportUrl = buildClientUrl(`/api/reports/${(schedule as any)._id}`, 'Rapor bağlantısı');
-
-      await sendEmail(
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (schedule as any).recipients,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        `SK Production - ${(schedule as any).name}`,
-        `
-          <h2>Otomatik Rapor</h2>
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          <p>${(schedule as Record<string, unknown>).name} raporu hazırlandı.</p>
-          <p>Raporu görüntülemek için <a href="${reportUrl}">buraya tıklayın</a>.</p>
-        `
-      );
-
-      // Last sent güncelle
-      await ReportSchedule.updateOne(
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        { _id: (schedule as any)._id },
-        {
-          lastSent: new Date(),
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          nextRun: calculateNextRun((schedule as any).schedule),
-        }
-      );
-
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      logger.info(`Rapor zamanlaması tamamlandı: ${(schedule as any).name}`);
-    } catch (error) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      logger.error(`Rapor zamanlaması hatası: ${(schedule as any).name}`, error);
-    }
-  });
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  logger.info(`Rapor zamanlaması başlatıldı: ${(schedule as any).name}`);
 };
 
 /**

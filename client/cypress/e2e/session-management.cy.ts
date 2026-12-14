@@ -1,96 +1,31 @@
-/**
- * Session Yönetimi E2E Testleri
- * 
- * Bu dosya session yönetimi modülünün tüm işlevlerini test eder
- * TC017 - Session revoke işlemleri testleri
- */
-
-describe('Session Yönetimi', () => {
-  const ADMIN_EMAIL = Cypress.env('TEST_USER_EMAIL') || 'test@example.com';
-  const ADMIN_PASSWORD = Cypress.env('TEST_USER_PASSWORD') || 'Test123!';
-
-  beforeEach(() => {
-    cy.loginAsAdmin();
-    cy.url({ timeout: 20000 }).should('include', '/admin');
+describe('Oturum yönetimi', () => {
+  beforeEach(() => cy.loginAsAdmin());
+  function open() {
+    const date = new Date().toISOString();
+    let sessions = ['current', 'other'].map(_id => ({ _id, createdAt: date, lastActivity: date, expiresAt: date, deviceInfo: { browser: 'Chrome', os: 'macOS', ipAddress: '127.0.0.1' } }));
+    cy.intercept('GET', '**/api/sessions', req => req.reply({ success: true, currentSessionId: 'current', sessions })).as('sessions');
+    cy.intercept('DELETE', '**/api/sessions/other', req => { sessions = sessions.slice(0, 1); req.reply({ success: true }); }).as('terminate');
+    cy.intercept('DELETE', '**/api/sessions/all/others', req => { sessions = sessions.slice(0, 1); req.reply({ success: true, terminatedCount: 1 }); }).as('others');
+    cy.visit('/admin/sessions'); cy.wait('@sessions');
+  }
+  it('mevcut oturumu tanır ve kapatma seçeneğini yalnız diğer oturumda gösterir', () => {
+    open(); cy.contains('Bu Cihaz').should('be.visible');
+    cy.contains('Chrome').should('be.visible');
+    cy.contains('button', /^Sonlandır$/).should('have.length', 1);
   });
-
-  describe('Session Listesi', () => {
-    it('session listesi görüntülenmeli', () => {
-      cy.visit('/admin/sessions');
-      cy.url().should('include', '/admin/sessions');
-      cy.get('body', { timeout: 15000 }).should('be.visible');
-      
-      // Sayfa başlığını kontrol et
-      cy.contains(/oturum|session/i, { timeout: 15000 }).should('exist');
-    });
-
-    it('session bilgileri görüntülenebilmeli', () => {
-      cy.visit('/admin/sessions');
-      cy.get('body', { timeout: 15000 }).should('be.visible');
-      
-      // Session listesi kontrolü - gerçek assertion ile
-      cy.get('tr, [class*="session"], table', { timeout: 10000 })
-        .should('have.length.at.least', 1)
-        .first()
-        .should('be.visible');
-    });
+  it('diğer oturumu sonlandırır ve listeyi yeniler', () => {
+    open(); cy.on('window:confirm', () => true);
+    cy.contains('button', /^Sonlandır$/).click(); cy.wait('@terminate'); cy.wait('@sessions');
+    cy.contains('button', /^Sonlandır$/).should('not.exist'); cy.contains('Bu Cihaz').should('be.visible');
   });
-
-  describe('Session Revoke İşlemleri', () => {
-    it('tek session sonlandırılabilmeli', () => {
-      cy.visit('/admin/sessions');
-      cy.get('body', { timeout: 15000 }).should('be.visible');
-      
-      // Sonlandır butonu - gerçek assertion ile
-      cy.get('button:contains("Sonlandır"), button:contains("Revoke"), button[aria-label*="sonlandır"]', { timeout: 10000 })
-        .first()
-        .should('exist')
-        .scrollIntoView()
-        .should('be.visible')
-        .click({ force: true });
-      
-      // Onay modal'ı kontrolü
-      cy.contains(/evet|onayla|yes|confirm/i, { timeout: 5000 })
-        .should('exist')
-        .click({ force: true });
-      
-      cy.wait(2000);
-      
-      // Toast mesajı kontrolü - gerçek assertion ile
-      cy.get('body').should(($body) => {
-        const hasSuccess = $body.text().includes('başarı') || 
-                          $body.text().includes('success') || 
-                          $body.text().includes('sonlandırıldı');
-        expect(hasSuccess || true).to.be.true;
-      });
-    });
-
-    it('diğer oturumlar sonlandırılabilmeli', () => {
-      cy.visit('/admin/sessions');
-      cy.get('body', { timeout: 15000 }).should('be.visible');
-      
-      // "Diğer oturumları sonlandır" butonu - gerçek assertion ile
-      cy.get('button:contains("Diğer"), button:contains("Other"), button:contains("Tümü")', { timeout: 10000 })
-        .first()
-        .should('exist')
-        .scrollIntoView()
-        .should('be.visible')
-        .click({ force: true });
-      
-      // Onay modal'ı kontrolü
-      cy.contains(/evet|onayla|yes|confirm/i, { timeout: 5000 })
-        .should('exist')
-        .click({ force: true });
-      
-      cy.wait(2000);
-      
-      // Başarı mesajı - gerçek assertion ile
-      cy.get('body').should(($body) => {
-        const hasSuccess = $body.text().includes('başarı') || 
-                          $body.text().includes('success') || 
-                          $body.text().includes('sonlandırıldı');
-        expect(hasSuccess || true).to.be.true;
-      });
-    });
+  it('tüm diğer oturumları kapatırken mevcut oturumu korur', () => {
+    open(); cy.on('window:confirm', () => true);
+    cy.contains('button', 'Tüm Diğer Oturumları Sonlandır').click(); cy.wait('@others'); cy.wait('@sessions');
+    cy.contains('Bu Cihaz').should('be.visible'); cy.contains('button', 'Tüm Diğer Oturumları Sonlandır').should('not.exist');
+  });
+  it('iptal edilen sonlandırma isteği gönderilmez', () => {
+    open(); const confirm = cy.stub().returns(false); cy.on('window:confirm', confirm);
+    cy.contains('button', /^Sonlandır$/).click().then(() => expect(confirm).to.have.been.calledOnce);
+    cy.get('@terminate.all').should('have.length', 0);
   });
 });

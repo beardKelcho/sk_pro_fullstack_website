@@ -70,13 +70,30 @@ describe('Analytics Dashboard', () => {
       cy.get('input[type="date"]', { timeout: 15000 }).should('exist');
     });
 
-    it('filtreleme çalışmalı', () => {
+    it('hızlı tarih ve tek gün seçimini uygular, doğru aralığı indirir', () => {
+      cy.intercept('GET', '**/api/analytics/dashboard?*').as('analytics');
       cy.visit('/admin/analytics');
       cy.contains('h1', 'Advanced Analytics', { timeout: 20000 }).should('be.visible');
 
-      // Filtre butonlarını kontrol et
-      cy.contains('button', '30 Gün').should('exist');
-      cy.contains('button', 'Uygula').should('exist');
+      cy.wait('@analytics');
+      cy.contains('button', '30 Gün').click();
+      cy.wait('@analytics').then(({response}) => {
+        const {from,to} = response?.body.range;
+        expect(Math.round((Date.parse(to) - Date.parse(from)) / 86400000)).to.eq(30);
+      });
+      const date = '2026-05-18';
+      cy.get('input[type=date]').first().type(date);
+      cy.contains('button','JSON Export').should('be.disabled');
+      cy.get('input[type=date]').last().type(date);
+      cy.contains('button','Uygula').click();
+      cy.wait('@analytics').then(({response}) => {
+        const range = response?.body.range;
+        expect(range.from).to.eq(new Date(date+'T00:00:00.000').toISOString());
+        expect(range.to).to.eq(new Date(date+'T23:59:59.999').toISOString());
+        cy.contains('button','JSON Export').click();
+        cy.readFile('cypress/downloads/analytics-' + date + '-to-' + date + '.json')
+          .its('range').should('deep.equal',range);
+      });
     });
   });
 

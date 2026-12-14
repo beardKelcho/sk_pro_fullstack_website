@@ -12,6 +12,11 @@ export interface IClient extends Document {
   email: string;
   phone: string;
   company?: string;
+  contactPerson?: string;
+  industry?: string;
+  status: string;
+  notes?: string;
+  taxNumber?: string;
   address?: string;
   contacts: IContact[];
   createdAt: Date;
@@ -24,12 +29,22 @@ const ClientSchema: Schema = new Schema({
   phone: { type: String },
   company: { type: String },
   address: { type: String },
+  contactPerson: { type: String },
+  industry: { type: String },
+  status: { type: String, enum: ['Active', 'Inactive'], default: 'Active' },
+  notes: { type: String },
+  taxNumber: { type: String },
+  taxOffice: { type: String },
+  website: { type: String },
+  city: { type: String },
+  district: { type: String },
+  country: { type: String },
   contacts: [{
     name: { type: String },
     phone: { type: String },
     email: { type: String },
     role: { type: String }
   }]
-}, { timestamps: true });
+}, { timestamps: true, toJSON: { virtuals: true } });
 
 export default mongoose.model<IClient>('Client', ClientSchema);

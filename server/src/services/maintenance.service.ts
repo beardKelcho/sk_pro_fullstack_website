@@ -37,14 +37,17 @@ class MaintenanceService {
     async createMaintenance(data: CreateMaintenanceData, session?: ClientSession): Promise<IMaintenance> {
         // Validation handled by controller or model mostly, but we can add business checks here
 
+        const item = await Equipment.findById(data.equipment).session(session || null);
+        if (!item) throw new AppError('Ekipman bulunamadı', 404);
+        if (data.status === 'IN_PROGRESS' && (item.status !== 'AVAILABLE' || item.currentProject)) throw new AppError('Bakıma başlamak için ekipman depoda müsait olmalıdır', 400);
         // 1. Create Maintenance
         const [maintenance] = await Maintenance.create([{
             equipment: data.equipment,
-            type: data.type,
-            priority: data.priority || 'MEDIUM',
+            type: data.type as IMaintenance['type'],
+            priority: (data.priority || 'MEDIUM') as IMaintenance['priority'],
             description: data.description,
             scheduledDate: data.scheduledDate,
-            status: data.status || 'SCHEDULED',
+            status: (data.status || 'SCHEDULED') as IMaintenance['status'],
             assignedTo: data.assignedTo,
             cost: data.cost,
             notes: data.notes
@@ -80,6 +83,11 @@ class MaintenanceService {
             throw new AppError('Bakım bulunamadı', 404);
         }
 
+        if (data.equipment && data.equipment !== String(oldMaintenance.equipment)) throw new AppError('Bakımın ekipmanı değiştirilemez; yeni bakım kaydı oluşturun', 400);
+        if (data.status === 'IN_PROGRESS' && oldMaintenance.status !== 'IN_PROGRESS') {
+            const item = await Equipment.findById(oldMaintenance.equipment).session(session || null);
+            if (!item || item.status !== 'AVAILABLE' || item.currentProject) throw new AppError('Bakıma başlamak için ekipman depoda müsait olmalıdır', 400);
+        }
         const updateData: Record<string, unknown> = { ...data };
         delete updateData.userId; // Don't save userId to maintenance doc
 
@@ -91,7 +99,7 @@ class MaintenanceService {
         const maintenance = await Maintenance.findByIdAndUpdate(
             id,
             updateData,
-            { new: true, runValidators: true, session }
+            { returnDocument: 'after', runValidators: true, session }
         );
 
         if (!maintenance) return null;
@@ -99,7 +107,7 @@ class MaintenanceService {
         // Status Change Logic
         if (data.status && data.status !== oldMaintenance.status) {
             // Completed
-            if (data.status === 'COMPLETED') {
+            if (['COMPLETED', 'CANCELLED', 'SCHEDULED'].includes(data.status) && oldMaintenance.status === 'IN_PROGRESS') {
                 await Equipment.findByIdAndUpdate(
                     oldMaintenance.equipment,
                     { status: 'AVAILABLE' },

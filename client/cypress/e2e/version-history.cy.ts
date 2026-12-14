@@ -1,128 +1,39 @@
-/**
- * Version History E2E Testleri
- * 
- * Bu dosya version history modülünün tüm işlevlerini test eder
- * TC018 - Versiyon geçmişi proje edit'te erişilebilirlik testleri
- */
-
-describe('Version History Yönetimi', () => {
-  const ADMIN_EMAIL = Cypress.env('TEST_USER_EMAIL') || 'test@example.com';
-  const ADMIN_PASSWORD = Cypress.env('TEST_USER_PASSWORD') || 'Test123!';
-
+describe('Gerçek proje sürüm geçmişi', () => {
+  const api = Cypress.env('NEXT_PUBLIC_API_URL') || 'http://localhost:5001/api';
+  let projectId: string; let clientId: string;
   beforeEach(() => {
     cy.loginAsAdmin();
-    cy.url({ timeout: 20000 }).should('include', '/admin');
+    cy.request('POST', `${api}/clients`, { name: 'Sürüm Testi', email: `version-${Date.now()}@example.com` }).then(r => {
+      clientId = r.body._id || r.body.id;
+      return cy.request('POST', `${api}/projects`, { name: 'Sürüm İlk Ad', client: clientId, startDate: '2026-12-15', status: 'PLANNING' });
+    }).then(r => { projectId = r.body.project._id; return cy.request('PUT', `${api}/projects/${projectId}`, { name: 'Sürüm İkinci Ad' }); });
   });
-
-  describe('Version History Erişimi', () => {
-    it('proje edit sayfasında version history butonu görünmeli', () => {
-      // Önce bir proje oluştur veya mevcut projeye git
-      cy.visit('/admin/projects');
-      cy.get('body', { timeout: 15000 }).should('be.visible');
-      
-      // İlk projeye tıkla veya edit sayfasına git - gerçek assertion ile
-      cy.get('a[href*="/projects/edit"], table tbody tr', { timeout: 10000 })
-        .first()
-        .should('exist')
-        .scrollIntoView()
-        .should('be.visible')
-        .click({ force: true });
-      
-      cy.url({ timeout: 15000 }).should('include', '/projects/edit');
-      
-      // Version history butonu - gerçek assertion ile
-      cy.get('button:contains("Versiyon"), button:contains("Version"), button:contains("Geçmiş")', { timeout: 10000 })
-        .first()
-        .should('exist')
-        .scrollIntoView()
-        .should('be.visible');
+  afterEach(() => {
+    if (projectId) cy.request('DELETE', `${api}/projects/${projectId}`);
+    if (clientId) cy.request('DELETE', `${api}/clients/${clientId}`);
+  });
+  function openHistory() {
+    cy.visit(`/admin/projects/edit?id=${projectId}`);
+    cy.contains('button', /Versiyon Geçmişi/).click();
+    cy.get('[role="dialog"]').should('be.visible');
+  }
+  it('kaydedilmiş iki sürümü ve değişen alanları gösterir', () => {
+    openHistory(); cy.get('[role="dialog"]').within(() => {
+      cy.contains('v1').should('be.visible'); cy.contains('v2').should('be.visible');
+      cy.contains('button', /Değişiklikleri Göster/).click(); cy.contains('Sürüm İlk Ad').should('be.visible'); cy.contains('Sürüm İkinci Ad').should('be.visible');
     });
-
-    it('version history modal açılabilmeli', () => {
-      cy.visit('/admin/projects');
-      cy.get('body', { timeout: 15000 }).should('be.visible');
-      
-      // Proje edit sayfasına git - gerçek assertion ile
-      cy.get('a[href*="/projects/edit"]', { timeout: 10000 })
-        .first()
-        .should('exist')
-        .click({ force: true });
-      
-      cy.url({ timeout: 15000 }).should('include', '/projects/edit');
-      
-      // Version history butonuna tıkla - gerçek assertion ile
-      cy.get('button:contains("Versiyon"), button:contains("Version")', { timeout: 10000 })
-        .first()
-        .should('exist')
-        .scrollIntoView()
-        .should('be.visible')
-        .click({ force: true });
-      
-      cy.wait(2000);
-      
-      // Modal kontrolü - gerçek assertion ile
-      cy.get('[role="dialog"], .modal, [class*="modal"]', { timeout: 10000 })
-        .should('exist')
-        .should('be.visible');
-    });
-
-    it('version history listesi görüntülenebilmeli', () => {
-      // Proje edit sayfasında version history'yi aç - gerçek assertion ile
-      cy.visit('/admin/projects');
-      cy.get('body', { timeout: 15000 }).should('be.visible');
-      
-      cy.get('a[href*="/projects/edit"]', { timeout: 10000 })
-        .first()
-        .should('exist')
-        .click({ force: true });
-      
-      cy.url({ timeout: 15000 }).should('include', '/projects/edit');
-      
-      // Version history butonuna tıkla - gerçek assertion ile
-      cy.get('button:contains("Versiyon")', { timeout: 10000 })
-        .first()
-        .should('exist')
-        .scrollIntoView()
-        .should('be.visible')
-        .click({ force: true });
-      
-      cy.wait(2000);
-      
-      // Version listesi kontrolü - gerçek assertion ile
-      cy.get('ul, table, [class*="version"], [class*="history"]', { timeout: 10000 })
-        .should('exist')
-        .should('be.visible');
-    });
-
-    it('rollback işlemi çalışabilmeli', () => {
-      // Proje edit sayfasında version history'yi aç - gerçek assertion ile
-      cy.visit('/admin/projects');
-      cy.get('body', { timeout: 15000 }).should('be.visible');
-      
-      cy.get('a[href*="/projects/edit"]', { timeout: 10000 })
-        .first()
-        .should('exist')
-        .click({ force: true });
-      
-      cy.url({ timeout: 15000 }).should('include', '/projects/edit');
-      
-      // Version history butonuna tıkla - gerçek assertion ile
-      cy.get('button:contains("Versiyon")', { timeout: 10000 })
-        .first()
-        .should('exist')
-        .scrollIntoView()
-        .should('be.visible')
-        .click({ force: true });
-      
-      cy.wait(2000);
-      
-      // Rollback butonu - gerçek assertion ile
-      cy.get('button:contains("Geri"), button:contains("Rollback"), button:contains("Yükle")', { timeout: 10000 })
-        .first()
-        .should('exist')
-        .should('be.visible');
-      
-      // Not: Rollback'i gerçekten çalıştırmıyoruz (veri kaybı olabilir)
+  });
+  it('ilk sürüme geri döner ve yenilenmiş formu gösterir', () => {
+    openHistory(); cy.on('window:confirm', () => true);
+    cy.intercept('POST', '**/version-history/Project/*/rollback/1').as('rollback');
+    cy.get('[role="dialog"]').contains('span', /^v1$/).closest('div.border').contains('button', 'Bu Versiyona Geri Dön').click();
+    cy.wait('@rollback').its('response.statusCode').should('eq', 200);
+    cy.get('input[name="name"]').should('have.value', 'Sürüm İlk Ad');
+    cy.request(`${api}/projects/${projectId}`).its('body.project.name').should('eq', 'Sürüm İlk Ad');
+  });
+  it('versiyon ID ucu doğru kaydı döndürür', () => {
+    cy.request(`${api}/version-history/Project/${projectId}`).then(r => {
+      cy.request(`${api}/version-history/version/${r.body.versions[0]._id}`).its('body.version.version').should('eq', 2);
     });
   });
 });

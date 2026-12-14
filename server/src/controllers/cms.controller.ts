@@ -7,7 +7,7 @@ import { SiteContent } from '../models/SiteContent';
 const defaultAbout = {
     title: 'SK Production Hakkında',
     description: 'Profesyonel sahne, ışık ve ses sistemleri konusunda uzmanlaşmış ekibimizle, etkinliklerinize değer katıyoruz. Yıllardır sektörde edindiğimiz tecrübe ile müşterilerimize en kaliteli hizmeti sunmayı hedefliyoruz.',
-    imageUrl: '',
+    imageUrl: '/images/sk-logo.png',
     stats: [
         { label: 'Yıllık Etkinlik', value: '50+' },
         { label: 'Mutlu Müşteri', value: '100+' },
@@ -127,7 +127,7 @@ export const updateAbout = async (req: Request, res: Response) => {
             About.findOneAndUpdate(
                 {},
                 normalizedAbout,
-                { new: true, upsert: true, runValidators: true }
+                { returnDocument: 'after', upsert: true, runValidators: true }
             ),
             SiteContent.findOneAndUpdate(
                 { section: 'about' },
@@ -137,7 +137,7 @@ export const updateAbout = async (req: Request, res: Response) => {
                     data: normalizedAbout,
                     updatedBy: req.user?.id,
                 },
-                { new: true, upsert: true, runValidators: true }
+                { returnDocument: 'after', upsert: true, runValidators: true }
             ),
         ]);
 
@@ -226,7 +226,7 @@ export const updateContact = async (req: Request, res: Response) => {
             Contact.findOneAndUpdate(
                 {},
                 normalizedContact,
-                { new: true, upsert: true, runValidators: true }
+                { returnDocument: 'after', upsert: true, runValidators: true }
             ),
             SiteContent.findOneAndUpdate(
                 { section: 'contact' },
@@ -236,7 +236,7 @@ export const updateContact = async (req: Request, res: Response) => {
                     data: normalizedContact,
                     updatedBy: req.user?.id,
                 },
-                { new: true, upsert: true, runValidators: true }
+                { returnDocument: 'after', upsert: true, runValidators: true }
             ),
         ]);
 

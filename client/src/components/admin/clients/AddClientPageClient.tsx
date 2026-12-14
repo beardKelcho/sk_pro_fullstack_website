@@ -147,6 +147,9 @@ export default function AddClient() {
         ? `${formData.address ? formData.address + ', ' : ''}${district}, ${city}`
         : formData.address;
       await createCustomer({
+        contactPerson: formData.contactPerson,
+        industry: formData.industry,
+        status: formData.status,
         name: formData.name,
         email: formData.email,
         phone: formData.phone,

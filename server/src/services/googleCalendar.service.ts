@@ -12,44 +12,6 @@ export interface CalendarEventData {
 }
 
 export class GoogleCalendarService {
-    // These should ideally come from environment variables
-    private readonly clientId = process.env.GOOGLE_CLIENT_ID || '';
-    private readonly clientSecret = process.env.GOOGLE_CLIENT_SECRET || '';
-    private readonly redirectUri = process.env.GOOGLE_REDIRECT_URI || '';
-
-    /**
-     * Generate OAuth Auth URL
-     */
-    getAuthUrl(): string {
-        const scopes = [
-            'https://www.googleapis.com/auth/calendar',
-            'https://www.googleapis.com/auth/calendar.events'
-        ];
-
-        // Return a dummy or actual Google Auth URL using query params
-        return `https://accounts.google.com/o/oauth2/v2/auth?client_id=${this.clientId}&redirect_uri=${this.redirectUri}&response_type=code&scope=${scopes.join(' ')}&access_type=offline&prompt=consent`;
-    }
-
-    /**
-     * Exchange code for tokens
-     */
-    async getTokens(code: string): Promise<Record<string, unknown>> {
-        try {
-            const { data } = await axios.post('https://oauth2.googleapis.com/token', {
-                code,
-                client_id: this.clientId,
-                client_secret: this.clientSecret,
-                redirect_uri: this.redirectUri,
-                grant_type: 'authorization_code'
-            });
-            return data as Record<string, unknown>;
-        } catch (error: unknown) {
-            const err = error as { response?: { data?: unknown }, message?: string };
-            logger.error('Google Calendar Error: Failed to get tokens', { error: err.response?.data || err.message });
-            throw new Error('Google OAuth failed');
-        }
-    }
-
     /**
      * Create event
      */
@@ -63,7 +25,7 @@ export class GoogleCalendarService {
                 end: { dateTime: event.endDate.toISOString() },
                 attendees: event.attendees?.map(email => ({ email }))
             }, {
-                headers: { Authorization: `Bearer ${accessToken}` }
+                timeout: 15000, headers: { Authorization: `Bearer ${accessToken}` }
             });
             return (response.data as { id: string }).id;
         } catch (error: unknown) {
@@ -78,7 +40,7 @@ export class GoogleCalendarService {
      */
     async updateEvent(accessToken: string, eventId: string, event: CalendarEventData): Promise<boolean> {
         try {
-            await axios.put(`https://www.googleapis.com/calendar/v3/calendars/primary/events/${eventId}`, {
+            await axios.put(`https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(eventId)}`, {
                 summary: event.summary,
                 description: event.description,
                 location: event.location,
@@ -86,7 +48,7 @@ export class GoogleCalendarService {
                 end: { dateTime: event.endDate.toISOString() },
                 attendees: event.attendees?.map(email => ({ email }))
             }, {
-                headers: { Authorization: `Bearer ${accessToken}` }
+                timeout: 15000, headers: { Authorization: `Bearer ${accessToken}` }
             });
             return true;
         } catch (error: unknown) {
@@ -101,8 +63,8 @@ export class GoogleCalendarService {
      */
     async deleteEvent(accessToken: string, eventId: string): Promise<boolean> {
         try {
-            await axios.delete(`https://www.googleapis.com/calendar/v3/calendars/primary/events/${eventId}`, {
-                headers: { Authorization: `Bearer ${accessToken}` }
+            await axios.delete(`https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(eventId)}`, {
+                timeout: 15000, headers: { Authorization: `Bearer ${accessToken}` }
             });
             return true;
         } catch (error: unknown) {

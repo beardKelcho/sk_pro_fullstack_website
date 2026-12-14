@@ -3,6 +3,7 @@ import mongoose, { Document, Schema } from 'mongoose';
 export interface ITask extends Document {
   title: string;
   description: string;
+  notes?: string;
   project?: mongoose.Types.ObjectId;
   assignedTo: mongoose.Types.ObjectId;
   status: 'TODO' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
@@ -23,6 +24,7 @@ const TaskSchema: Schema = new Schema(
       type: String,
       trim: true,
     },
+    notes: { type: String, trim: true },
     project: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Project',
@@ -54,14 +56,13 @@ const TaskSchema: Schema = new Schema(
 );
 
 // Görev tamamlandığında completedDate'i ayarla
-TaskSchema.pre('save', function (next) {
+TaskSchema.pre('save', function () {
   if (this.isModified('status') && this.status === 'COMPLETED' && !this.completedDate) {
     this.completedDate = new Date();
   }
   if (this.isModified('status') && this.status !== 'COMPLETED') {
     this.completedDate = undefined;
   }
-  next();
 });
 
 // Performance indexes

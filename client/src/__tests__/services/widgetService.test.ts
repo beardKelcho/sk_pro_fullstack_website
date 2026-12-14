@@ -7,12 +7,10 @@ import {
   updateWidgetsBulk,
 } from '@/services/widgetService';
 import apiClient from '@/services/api/axios';
-import { handleApiError } from '@/utils/apiErrorHandler';
 import logger from '@/utils/logger';
 
 // Mock dependencies
 jest.mock('@/services/api/axios');
-jest.mock('@/utils/apiErrorHandler');
 jest.mock('@/utils/logger');
 
 describe('widgetService', () => {
@@ -42,11 +40,10 @@ describe('widgetService', () => {
     it('should handle API errors', async () => {
       const mockError = new Error('API Error');
       (apiClient.get as jest.Mock).mockRejectedValue(mockError);
-      (handleApiError as jest.Mock).mockReturnValue(mockError);
 
       await expect(getUserWidgets()).rejects.toThrow();
 
-      expect(handleApiError).toHaveBeenCalledWith(mockError);
+      expect(logger.error).toHaveBeenCalledWith(expect.any(String), mockError);
       expect(logger.error).toHaveBeenCalled();
     });
   });
@@ -98,11 +95,10 @@ describe('widgetService', () => {
     it('should handle API errors', async () => {
       const mockError = new Error('API Error');
       (apiClient.put as jest.Mock).mockRejectedValue(mockError);
-      (handleApiError as jest.Mock).mockReturnValue(mockError);
 
       await expect(updateWidget('widget1', {})).rejects.toThrow();
 
-      expect(handleApiError).toHaveBeenCalledWith(mockError);
+      expect(logger.error).toHaveBeenCalledWith(expect.any(String), mockError);
     });
   });
 
@@ -120,11 +116,10 @@ describe('widgetService', () => {
     it('should handle API errors', async () => {
       const mockError = new Error('API Error');
       (apiClient.delete as jest.Mock).mockRejectedValue(mockError);
-      (handleApiError as jest.Mock).mockReturnValue(mockError);
 
       await expect(deleteWidget('widget1')).rejects.toThrow();
 
-      expect(handleApiError).toHaveBeenCalledWith(mockError);
+      expect(logger.error).toHaveBeenCalledWith(expect.any(String), mockError);
     });
   });
 
@@ -144,11 +139,10 @@ describe('widgetService', () => {
     it('should handle API errors', async () => {
       const mockError = new Error('API Error');
       (apiClient.post as any).mockRejectedValue(mockError);
-      (handleApiError as any).mockReturnValue(mockError);
 
       await expect(createDefaultWidgets()).rejects.toThrow();
 
-      expect(handleApiError).toHaveBeenCalledWith(mockError);
+      expect(logger.error).toHaveBeenCalledWith(expect.any(String), mockError);
     });
   });
 
@@ -170,11 +164,10 @@ describe('widgetService', () => {
     it('should handle API errors', async () => {
       const mockError = new Error('API Error');
       (apiClient.put as jest.Mock).mockRejectedValue(mockError);
-      (handleApiError as jest.Mock).mockReturnValue(mockError);
 
       await expect(updateWidgetsBulk([])).rejects.toThrow();
 
-      expect(handleApiError).toHaveBeenCalledWith(mockError);
+      expect(logger.error).toHaveBeenCalledWith(expect.any(String), mockError);
     });
   });
 });

@@ -52,6 +52,7 @@ export default function CustomerList() {
   const filteredCustomers = customers.filter(customer => {
     const matchesSearch =
       (customer.companyName || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (customer.contactPerson || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
       (customer.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
       (customer.email || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
       (customer.phone || '').toLowerCase().includes(searchTerm.toLowerCase());
@@ -59,7 +60,7 @@ export default function CustomerList() {
     const customerAny = customer as any;
     const matchesIndustry = selectedIndustry === 'Tümü' || customerAny.industry === selectedIndustry;
     const matchesCity = selectedCity === 'Tümü' || customerAny.city === selectedCity;
-    const matchesStatus = selectedStatus === 'Tümü' || customerAny.status === selectedStatus;
+    const matchesStatus = selectedStatus === 'Tümü' || getStatusLabel(customerAny.status || 'Active') === selectedStatus;
 
     return matchesSearch && matchesIndustry && matchesCity && matchesStatus;
   });
@@ -255,7 +256,7 @@ export default function CustomerList() {
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="flex flex-col">
                           <div className="text-sm font-medium text-gray-900 dark:text-white">{customer.companyName || customer.name || ''}</div>
-                          <div className="text-sm text-gray-500 dark:text-gray-400">{customer.name || ''}</div>
+                          <div className="text-sm text-gray-500 dark:text-gray-400">{customer.contactPerson || customer.name || ''}</div>
                         </div>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
@@ -283,7 +284,7 @@ export default function CustomerList() {
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                         <div className="flex justify-end space-x-2">
-                          <Link href={`/admin/customers/view?id=${customer.id}`}>
+                          <Link href={`/admin/clients/view?id=${customer.id}`}>
                             <button className="text-[#0066CC] dark:text-primary-light hover:text-[#0055AA] dark:hover:text-primary-light/80">
                               Görüntüle
                             </button>

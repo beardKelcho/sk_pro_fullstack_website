@@ -60,13 +60,13 @@ function ViewClientContent() {
         const formattedClient = {
           id: clientData._id || clientData.id || '',
           name: clientData.name,
-          contactPerson: clientData.name,
+          contactPerson: clientData.contactPerson || clientData.name,
           email: clientData.email || '',
           phone: clientData.phone || '',
           address: clientData.address || '',
-          industry: 'Diğer',
-          projectCount: 0,
-          status: 'Active' as 'Active' | 'Inactive',
+          industry: clientData.industry || 'Diğer',
+          projectCount: clientData.projectCount || 0,
+          status: (clientData.status === 'Inactive' || clientData.status === 'Pasif' ? 'Inactive' : 'Active') as 'Active' | 'Inactive',
           createdAt: clientData.createdAt || new Date().toISOString(),
           notes: clientData.notes || ''
         };
@@ -75,7 +75,7 @@ function ViewClientContent() {
 
         // Müşterinin projelerini çek
         try {
-          const projectsResponse = await projectApi.getAll();
+          const projectsResponse = await projectApi.getAll({ client: clientId, limit: 1000 });
           const projectsList = projectsResponse.data.projects || projectsResponse.data;
           const clientProjectsList = Array.isArray(projectsList) ? projectsList
             .filter((p: any) => {

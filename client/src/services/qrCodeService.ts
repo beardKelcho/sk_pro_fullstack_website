@@ -75,15 +75,17 @@ export const createQRCode = async (data: CreateQRCodeData): Promise<{ qrCode: QR
 };
 
 export const scanQRCode = async (data: ScanQRCodeData): Promise<QRScanResult> => {
-  // New endpoint is GET /scan/:code
-  // It records 'VIEW' action automatically on backend
-  const res = await apiClient.get(`/scan/${data.qrContent}`);
-  // Map response to match expected QRScanResult if needed, or update interface
-  // Backend returns: { success: true, equipment: ..., status: ..., relatedInfo: ... }
-  // Frontend expects: { qrCode: ..., relatedItem: ..., scanHistory: ... }
-  // Only Equipment Selector uses this?
-  // If we change return type, we break typescript.
-  // Let's assume for now we return what backend sends and update interface or component.
+  const code = data.qrContent.trim();
+  if (/^SKPRO-(EQU|PRO|CUS)-[A-F0-9]{8}-[A-F0-9]{8}$/i.test(code)) {
+    const res = await apiClient.post('/qr-codes/scan', { ...data, qrContent: code.toUpperCase() });
+    const { qrCode, relatedItem } = res.data;
+    return {
+      success: true, status: relatedItem.status, relatedItemType: qrCode.relatedType,
+      equipment: qrCode.relatedType === 'Equipment' ? relatedItem : undefined,
+      relatedInfo: relatedItem,
+    };
+  }
+  const res = await apiClient.get(`/scan/${encodeURIComponent(code)}`);
   return res.data;
 };
 
@@ -142,7 +144,7 @@ export const useScanQRCode = () => {
   return useMutation({
     mutationFn: scanQRCode,
     onSuccess: (data) => {
-      // Refresh generic lists
+      queryClient.invalidateQueries({ queryKey: ['qrCode'] });
       queryClient.invalidateQueries({ queryKey: ['qrCodes'] });
       // If we had equipment ID, we could invalidate equipment queries too
       if (data.equipment) {

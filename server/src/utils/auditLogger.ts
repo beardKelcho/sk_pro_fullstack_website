@@ -28,11 +28,11 @@ export interface AuditLogData {
 export const createAuditLog = async (data: AuditLogData): Promise<void> => {
   try {
     // resourceId'yi ObjectId'ye çevir (string ise)
-    let resourceIdObjectId: mongoose.Types.ObjectId;
+    let resourceIdObjectId: mongoose.Types.ObjectId | undefined;
     if (typeof data.resourceId === 'string') {
       if (mongoose.Types.ObjectId.isValid(data.resourceId)) {
         resourceIdObjectId = new mongoose.Types.ObjectId(data.resourceId);
-      } else {
+      } else if (!['bulk', 'all', 'default'].includes(data.resourceId)) {
         logger.warn('Geçersiz resourceId formatı:', data.resourceId);
         return; // Geçersiz ID ise audit log oluşturma
       }
@@ -63,7 +63,7 @@ export const createAuditLog = async (data: AuditLogData): Promise<void> => {
       resource: data.resource,
       resourceId: resourceIdObjectId,
       changes: data.changes || [],
-      metadata: data.metadata || {},
+      metadata: resourceIdObjectId ? data.metadata || {} : { ...data.metadata, scope: data.resourceId },
     });
   } catch (error) {
     // Log error but don't throw - audit logging should not break the main flow
@@ -227,7 +227,8 @@ export const getAuditLogs = async (filters: {
   }
 
   if (filters.resourceId) {
-    query.resourceId = filters.resourceId;
+    if (['bulk', 'all', 'default'].includes(filters.resourceId)) query['metadata.scope'] = filters.resourceId;
+    else query.resourceId = filters.resourceId;
   }
 
   if (filters.action) {

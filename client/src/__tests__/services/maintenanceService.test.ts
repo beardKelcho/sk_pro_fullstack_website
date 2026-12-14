@@ -15,9 +15,9 @@ import {
   mapFrontendMaintenanceTypeToBackend,
   updateMaintenance,
 } from '@/services/maintenanceService';
-import axios from 'axios';
+import axios from '@/services/api/axios';
 
-jest.mock('axios');
+jest.mock('@/services/api/axios', () => ({ __esModule: true, default: { get: jest.fn(), post: jest.fn(), put: jest.fn(), patch: jest.fn(), delete: jest.fn() } }));
 const mockedAxios = axios as jest.Mocked<typeof axios>;
 
 describe('Maintenance Service', () => {
@@ -52,7 +52,7 @@ describe('Maintenance Service', () => {
       const result = await getAllMaintenance();
 
       expect(result).toEqual(mockResponse.data);
-      expect(mockedAxios.get).toHaveBeenCalledWith('/api/maintenance', expect.any(Object));
+      expect(mockedAxios.get).toHaveBeenCalledWith('/maintenance', expect.any(Object));
     });
 
     it('should fetch maintenance with filters', async () => {
@@ -77,7 +77,7 @@ describe('Maintenance Service', () => {
 
       expect(result).toEqual(mockResponse.data);
       expect(mockedAxios.get).toHaveBeenCalledWith(
-        '/api/maintenance',
+        '/maintenance',
         expect.objectContaining({
           params: expect.objectContaining({
             status: 'SCHEDULED',
@@ -103,7 +103,7 @@ describe('Maintenance Service', () => {
       const mockResponse = {
         data: {
           success: true,
-          data: mockMaintenance,
+          maintenance: mockMaintenance,
         },
       };
 
@@ -112,7 +112,7 @@ describe('Maintenance Service', () => {
       const result = await getMaintenanceById('1');
 
       expect(result).toEqual(mockMaintenance);
-      expect(mockedAxios.get).toHaveBeenCalledWith('/api/maintenance/1');
+      expect(mockedAxios.get).toHaveBeenCalledWith('/maintenance/1');
     });
 
     it('should handle errors', async () => {
@@ -136,7 +136,7 @@ describe('Maintenance Service', () => {
       const mockResponse = {
         data: {
           success: true,
-          data: { ...newMaintenance, _id: '2' },
+          maintenance: { ...newMaintenance, _id: '2' },
         },
       };
 
@@ -144,8 +144,8 @@ describe('Maintenance Service', () => {
 
       const result = await createMaintenance(newMaintenance);
 
-      expect(result).toEqual(mockResponse.data.data);
-      expect(mockedAxios.post).toHaveBeenCalledWith('/api/maintenance', newMaintenance);
+      expect(result).toEqual(mockResponse.data.maintenance);
+      expect(mockedAxios.post).toHaveBeenCalledWith('/maintenance', newMaintenance);
     });
 
     it('should handle errors', async () => {
@@ -165,7 +165,7 @@ describe('Maintenance Service', () => {
       const mockResponse = {
         data: {
           success: true,
-          data: updatedMaintenance,
+          maintenance: updatedMaintenance,
         },
       };
 
@@ -174,7 +174,7 @@ describe('Maintenance Service', () => {
       const result = await updateMaintenance('1', { status: 'COMPLETED' });
 
       expect(result).toEqual(updatedMaintenance);
-      expect(mockedAxios.put).toHaveBeenCalledWith('/api/maintenance/1', { status: 'COMPLETED' });
+      expect(mockedAxios.put).toHaveBeenCalledWith('/maintenance/1', { status: 'COMPLETED' });
     });
 
     it('should handle errors', async () => {
@@ -197,7 +197,7 @@ describe('Maintenance Service', () => {
 
       await deleteMaintenance('1');
 
-      expect(mockedAxios.delete).toHaveBeenCalledWith('/api/maintenance/1');
+      expect(mockedAxios.delete).toHaveBeenCalledWith('/maintenance/1');
     });
 
     it('should handle errors', async () => {

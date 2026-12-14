@@ -1,0 +1,9 @@
+{
+  "name": "@skpro/legacy-glob",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.cjs",
+  "peerDependencies": {
+    "glob": "14.0.9"
+  }
+}

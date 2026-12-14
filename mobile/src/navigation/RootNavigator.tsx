@@ -1,15 +1,16 @@
 import React from 'react';
+import { type NavigatorScreenParams } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useAuth } from '../auth/AuthContext';
 import { LoginScreen } from '../screens/LoginScreen';
 import { TwoFactorScreen } from '../screens/TwoFactorScreen';
-import { TabNavigator } from './TabNavigator';
+import { TabNavigator, type TabParamList } from './TabNavigator';
 import { ActivityIndicator, View } from 'react-native';
 
 export type RootStackParamList = {
   Login: undefined;
-  TwoFactor: { email: string };
-  Main: undefined;
+  TwoFactor: { challengeToken: string };
+  Main: NavigatorScreenParams<TabParamList> | undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();

@@ -1,71 +1,76 @@
 'use client';
 
 import React, { useEffect, useState, Suspense } from 'react';
-import { useSearchParams } from 'next/navigation';
+import Link from 'next/link';
 import api from '@/services/api/axios';
 import { toast } from 'react-toastify';
 import { Calendar, RefreshCw, CheckCircle, ExternalLink } from 'lucide-react';
 import logger from '@/utils/logger';
 
 const CalendarOAuthContent = () => {
-    const searchParams = useSearchParams();
+    const started = React.useRef(false);
+    const [connecting, setConnecting] = useState(false);
+    const [errorMessage, setErrorMessage] = useState('');
+    const [statusFailed, setStatusFailed] = useState(false);
     const [loading, setLoading] = useState(true);
     const [status, setStatus] = useState({
         googleConnected: false,
         outlookConnected: false
     });
 
-    const handleCallback = React.useCallback(async (provider: 'google' | 'outlook', code: string) => {
-        setLoading(true);
-        try {
-            await api.post(`/calendar/${provider}/callback`, { code });
-            toast.success(`${provider === 'google' ? 'Google' : 'Outlook'} başarıyla bağlandı`);
-
-            // Clean up URL
-            window.history.replaceState({}, document.title, '/admin/calendar/settings');
-            await fetchStatus();
-        } catch (error) {
-            toast.error('Bağlantı işlemi başarısız oldu');
-            setLoading(false);
-        }
-    }, []); // eslint-disable-next-line react-hooks/exhaustive-deps
-
-    useEffect(() => {
-        fetchStatus();
-
-        // Check if we are returning from an OAuth flow
-        const code = searchParams.get('code');
-        const state = searchParams.get('state') || searchParams.get('scope') || '';
-
-        if (code) {
-            if (state.includes('googleapis') || searchParams.has('prompt')) {
-                handleCallback('google', code);
-            } else if (state.includes('offline_access') || searchParams.has('session_state')) {
-                handleCallback('outlook', code);
-            }
-        }
-    }, [searchParams, handleCallback]);
-
     const fetchStatus = async () => {
+        setStatusFailed(false);
         try {
             const res = await api.get('/calendar/status');
             setStatus(res.data);
-        } catch (error) {
-            logger.error('Calendar status alınamadı', error);
-            toast.error('Bağlantı durumları alınamadı');
+        } catch {
+            setStatusFailed(true);
         } finally {
             setLoading(false);
         }
     };
 
-    const connectProvider = async (provider: 'google' | 'outlook') => {
-        try {
-            const res = await api.get(`/calendar/${provider}/auth`);
-            if (res.data?.url) {
-                window.location.href = res.data.url;
+    useEffect(() => {
+        if (started.current) return;
+        started.current = true;
+        const finish = async () => {
+            const params = new URLSearchParams(window.location.search);
+            const code = params.get('code');
+            if (!code && !params.has('error')) return;
+            window.history.replaceState(window.history.state, '', window.location.pathname);
+            const state = params.get('state');
+            const provider = (['google', 'outlook'] as const).find(name =>
+                state && sessionStorage.getItem(`calendar.${name}.state`) === state
+            );
+            if (!provider) {
+                setErrorMessage('Takvim isteği doğrulanamadı. Bu sekmede yeniden bağlanın.');
+                return;
             }
+            sessionStorage.removeItem(`calendar.${provider}.state`);
+            if (!code || params.has('error')) {
+                setErrorMessage('Takvim bağlantısına izin verilmedi.');
+                return;
+            }
+            await api.post(`/calendar/${provider}/callback`, { code, state });
+            toast.success(`${provider === 'google' ? 'Google' : 'Outlook'} başarıyla bağlandı`);
+        };
+        void finish().catch(() => setErrorMessage('Bağlantı tamamlanamadı. Yeniden bağlanın.')).finally(fetchStatus);
+    }, []);
+
+    const connectProvider = async (provider: 'google' | 'outlook') => {
+        if (connecting) return;
+        setConnecting(true);
+        setErrorMessage('');
+        try {
+            const { data } = await api.get(`/calendar/${provider}/auth`);
+            if (!data?.url || !data.state) throw new Error('Eksik bağlantı bilgisi');
+            sessionStorage.setItem(`calendar.${provider}.state`, data.state);
+            window.location.assign(data.url);
         } catch (error) {
-            toast.error('Yetkilendirme URL alınamadı');
+            logger.warn('Takvim bağlantısı başlatılamadı');
+            const response = (error as { response?: { data?: { message?: string } } }).response;
+            setErrorMessage(response?.data?.message || 'Yetkilendirme adresi alınamadı.');
+            setConnecting(false);
         }
     };
 
@@ -85,9 +90,11 @@ const CalendarOAuthContent = () => {
                     Takvim Entegrasyonları
                 </h2>
                 <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
-                    Projelerdeki atamalarınızı ve bakım süreçlerinizi kendi takviminizle senkronize edebilirsiniz.
+                    Proje atamalarınızı kendi takviminizle senkronize edebilirsiniz.
                 </p>
 
+                {errorMessage && <p role="alert" className="mb-4 text-red-600 dark:text-red-300">{errorMessage}</p>}
+                {statusFailed && <div role="alert" className="mb-4">Bağlantı durumu alınamadı. <button className="underline" onClick={fetchStatus}>Tekrar dene</button></div>}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     {/* Google Calendar */}
                     <div className="border border-gray-200 dark:border-gray-700 rounded-lg p-5 flex flex-col justify-between hover:shadow-md transition-shadow bg-gray-50 dark:bg-gray-800/50">
@@ -114,6 +121,7 @@ const CalendarOAuthContent = () => {
                         </div>
 
                         <button
+                            disabled={connecting || statusFailed}
                             onClick={() => connectProvider('google')}
                             className={`w-full py-2 px-4 rounded-md text-sm font-medium transition-colors flex justify-center items-center ${status.googleConnected
                                 ? 'bg-gray-200 text-gray-800 hover:bg-gray-300 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600'
@@ -149,6 +157,7 @@ const CalendarOAuthContent = () => {
                         </div>
 
                         <button
+                            disabled={connecting || statusFailed}
                             onClick={() => connectProvider('outlook')}
                             className={`w-full py-2 px-4 rounded-md text-sm font-medium transition-colors flex justify-center items-center ${status.outlookConnected
                                 ? 'bg-gray-200 text-gray-800 hover:bg-gray-300 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600'
@@ -168,6 +177,7 @@ const CalendarOAuthContent = () => {
 export default function CalendarSettingsPage() {
     return (
         <div className="max-w-4xl mx-auto py-8 px-4">
+            <Link href="/admin/calendar/" className="text-blue-600 dark:text-blue-300">Takvime dön</Link>
             <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-6">Takvim Ayarları</h1>
             <Suspense fallback={
                 <div className="flex justify-center py-20">

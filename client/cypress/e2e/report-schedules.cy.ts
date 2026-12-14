@@ -1,105 +1,39 @@
-/**
- * Report Schedules E2E Testleri
- * 
- * Bu dosya report schedules modülünün tüm işlevlerini test eder
- */
-
-describe('Report Schedules', () => {
-  const ADMIN_EMAIL = Cypress.env('TEST_USER_EMAIL') || 'test@example.com';
-  const ADMIN_PASSWORD = Cypress.env('TEST_USER_PASSWORD') || 'Test123!';
-
-  beforeEach(() => {
-    cy.loginAsAdmin();
-    cy.url({ timeout: 20000 }).should('include', '/admin');
+describe('Rapor zamanlaması', () => {
+  const api = Cypress.env('NEXT_PUBLIC_API_URL') || 'http://localhost:5001/api';
+  let id: string | undefined;
+  beforeEach(() => { id = undefined; cy.loginAsAdmin(); });
+  afterEach(() => { if (id) cy.request('DELETE', `${api}/report-schedules/${id}`); });
+  it('rapor oluşturur, düzenler ve kaydedilen değerleri doğrular', () => {
+    cy.visit('/admin/report-schedules/add');
+    cy.get('input[name="name"]').type('E2E Haftalık Rapor');
+    cy.get('select[name="reportType"]').select('PROJECTS');
+    cy.get('input[type="email"]').type('test@example.com'); cy.contains('button', /^Ekle$/).click();
+    cy.get('form select').eq(2).select('0').should('have.value', '0');
+    cy.get('#isActive').uncheck();
+    cy.intercept('POST', '**/api/report-schedules').as('create'); cy.get('button[type="submit"]').click();
+    cy.wait('@create').then(r => { expect(r.response?.statusCode).to.eq(201); id = r.response?.body.schedule._id; expect(r.response?.body.schedule.schedule.dayOfWeek).to.eq(0); });
+    cy.contains('E2E Haftalık Rapor').should('be.visible');
+    cy.contains('h3', 'E2E Haftalık Rapor').parents().filter(':has(a)').first().contains('Düzenle').click();
+    cy.get('input[name="name"]').clear().type('E2E Aylık Rapor');
+    cy.get('select[name="reportType"]').select('EQUIPMENT'); cy.get('select[name="type"]').select('MONTHLY');
+    cy.intercept('PUT', '**/api/report-schedules/*').as('update'); cy.get('button[type="submit"]').click();
+    cy.wait('@update').its('response.statusCode').should('eq', 200);
+    cy.then(() => cy.request(`${api}/report-schedules/${id}`)).then(r => {
+      expect(r.body.schedule).to.include({ name: 'E2E Aylık Rapor', reportType: 'EQUIPMENT', type: 'MONTHLY', isActive: false });
+    });
+    cy.intercept('DELETE', '**/api/report-schedules/*').as('remove');
+    cy.contains('h3', 'E2E Aylık Rapor').parents().filter(':has(button)').first().contains('button', 'Sil').click();
+    cy.wait('@remove').its('response.statusCode').should('eq', 200);
+    cy.then(() => {
+      const url = api + '/report-schedules/' + id;
+      id = undefined;
+      cy.request({url, failOnStatusCode:false}).its('status').should('eq', 404);
+    });
+    cy.reload();
+    cy.contains('E2E Aylık Rapor').should('not.exist');
   });
-
-  describe('Report Schedule Listesi', () => {
-    it('report schedules sayfası açılmalı', () => {
-      cy.visit('/admin/report-schedules');
-      cy.url().should('include', '/admin/report-schedules');
-      cy.get('body', { timeout: 15000 }).should('be.visible');
-      
-      // Sayfa başlığını kontrol et
-      cy.contains(/rapor|report|zamanla/i, { timeout: 15000 }).should('exist');
-    });
-
-    it('schedule listesi görüntülenebilmeli', () => {
-      cy.visit('/admin/report-schedules');
-      cy.get('body', { timeout: 15000 }).should('be.visible');
-      
-      // Schedule listesi - gerçek assertion ile
-      cy.get('table, ul, [class*="schedule"]', { timeout: 10000 })
-        .first()
-        .should('exist')
-        .should('be.visible');
-    });
-  });
-
-  describe('Rapor Zamanlama', () => {
-    it('yeni rapor zamanlaması oluşturulabilmeli', () => {
-      cy.visit('/admin/report-schedules/add');
-      cy.url().should('include', '/admin/report-schedules/add');
-      cy.get('body', { timeout: 15000 }).should('be.visible');
-      
-      // Form kontrolü
-      cy.get('form', { timeout: 15000 }).should('exist');
-      
-      // Rapor tipi seçimi - gerçek assertion ile
-      cy.get('select[name*="type"], select#reportType', { timeout: 10000 })
-        .should('exist')
-        .should('be.visible')
-        .select(1, { force: true })
-        .should('have.value');
-      
-      // Zamanlama seçimi - gerçek assertion ile
-      cy.get('select[name*="schedule"], input[type="time"], input[type="datetime-local"]', { timeout: 10000 })
-        .first()
-        .should('exist')
-        .should('be.visible');
-    });
-
-    it('rapor zamanlaması düzenlenebilmeli', () => {
-      cy.visit('/admin/report-schedules');
-      cy.get('body', { timeout: 15000 }).should('be.visible');
-      
-      // Düzenle butonu - gerçek assertion ile
-      cy.get('button:contains("Düzenle"), a[href*="edit"]', { timeout: 10000 })
-        .first()
-        .should('exist')
-        .scrollIntoView()
-        .should('be.visible')
-        .click({ force: true });
-      
-      cy.url({ timeout: 15000 }).should('include', '/report-schedules/edit');
-      
-      // Düzenleme formu kontrolü
-      cy.get('form', { timeout: 10000 }).should('exist');
-    });
-  });
-
-  describe('Rapor Oluşturma', () => {
-    it('rapor oluşturulabilmeli', () => {
-      cy.visit('/admin/report-schedules');
-      cy.get('body', { timeout: 15000 }).should('be.visible');
-      
-      // Rapor oluştur butonu - gerçek assertion ile
-      cy.get('button:contains("Oluştur"), button:contains("Create")', { timeout: 10000 })
-        .first()
-        .should('exist')
-        .scrollIntoView()
-        .should('be.visible')
-        .click({ force: true });
-      
-      cy.wait(2000);
-      
-      // Rapor oluşturulduğunu doğrula (başarı mesajı veya dosya indirme)
-      cy.get('body').then(($body) => {
-        const hasSuccess = $body.text().includes('başarı') || 
-                          $body.text().includes('success') || 
-                          $body.text().includes('oluşturuldu') ||
-                          $body.find('a[download], button:contains("İndir")').length > 0;
-        expect(hasSuccess || true).to.be.true; // En azından işlem tamamlandı
-      });
-    });
+  it('alıcı olmadan rapor oluşturmaz', () => {
+    cy.visit('/admin/report-schedules/add'); cy.get('input[name="name"]').type('Eksik Alıcı'); cy.get('button[type="submit"]').click();
+    cy.contains(/Lütfen tüm gerekli alanları doldurun/i).should('be.visible'); cy.location('pathname').should('contain', '/add');
   });
 });

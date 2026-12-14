@@ -156,18 +156,19 @@ export default function AddUser() {
     try {
       const { createUser, mapFrontendRoleToBackend } = await loadUserService();
       // API'ye gönderilecek veri - Backend formatına uygun
-      // Adresi il ve ilçe ile birleştir
-      const fullAddress = city && district 
-        ? `${formData.address ? formData.address + ', ' : ''}${district}, ${city}`
-        : formData.address;
       const userData: any = {
         name: formData.name,
         email: formData.email,
         password: formData.password,
-        phone: formData.phone || undefined,
-        address: fullAddress || undefined,
+        phone: formData.phone || '',
+        address: formData.address || '',
+        city, district,
+        department: formData.department,
+        bio: formData.bio,
+        skills: formData.skills,
+        emergencyContact: formData.emergencyContact,
         role: mapFrontendRoleToBackend(formData.role) as 'ADMIN' | 'FIRMA_SAHIBI' | 'PROJE_YONETICISI' | 'DEPO_SORUMLUSU' | 'TEKNISYEN',
-        isActive: true
+        isActive: formData.status === 'Aktif'
       };
       await createUser(userData);
       setSuccessMessage('Kullanıcı başarıyla eklendi! Kullanıcı listesine yönlendiriliyorsunuz...');

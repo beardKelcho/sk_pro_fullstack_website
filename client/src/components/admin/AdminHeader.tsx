@@ -1,14 +1,15 @@
 'use client';
 
+import { logout } from '@/utils/logout';
+import { toast } from 'react-toastify';
+
 import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { useClickOutside } from '@/hooks/useClickOutside';
-import { authApi } from '@/services/api/auth';
 import { User } from '@/types/auth';
 import logger from '@/utils/logger';
-import { clearStoredAuth } from '@/utils/authStorage';
 import {
   useUnreadCount,
 } from '@/services/notificationService';
@@ -223,16 +224,7 @@ export default function AdminHeader({ onToggleSidebar, onSearchClick }: AdminHea
 
               <div className="border-t border-gray-200 dark:border-gray-700 py-1">
                 <button
-                  onClick={async () => {
-                    try {
-                      await authApi.logout();
-                    } catch (error) {
-                      logger.error('Logout error:', error);
-                    } finally {
-                      clearStoredAuth();
-                      window.location.href = '/admin';
-                    }
-                  }}
+                  onClick={() => { void logout().catch(() => toast.error('Çıkış yapılamadı. Lütfen tekrar deneyin.')); }}
                   className="flex w-full items-center px-4 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-gray-100 dark:hover:bg-gray-700"
                 >
                   <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">

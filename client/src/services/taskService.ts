@@ -9,6 +9,7 @@ export interface Task {
   id?: string;
   title: string;
   description?: string;
+  notes?: string;
   project?: string | {
     _id?: string;
     id?: string;

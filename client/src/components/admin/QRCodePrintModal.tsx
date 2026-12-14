@@ -45,11 +45,15 @@ export default function QRCodePrintModal({ isOpen, onClose, title, code, qrImage
   const handlePrint = () => {
     const dataUrl = getQrDataUrl();
     if (!dataUrl) return;
-    const w = window.open('', '_blank', 'noopener,noreferrer,width=600,height=700');
-    if (!w) return;
+    const w = window.open('', '_blank', 'width=600,height=700');
+    if (!w) {
+      window.alert('Yazdırmak için açılır pencerelere izin verin.');
+      return;
+    }
+    w.opener = null;
 
-    const safeTitle = displayTitle.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const safeCode = code.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const safeTitle = displayTitle.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const safeCode = code.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
     w.document.write(`
       <!doctype html>

@@ -11,6 +11,7 @@ declare global {
   namespace Express {
     interface Request {
       user?: IUser;
+      authenticatedSessionId?: string;
     }
   }
 }
@@ -61,8 +62,10 @@ export const authenticate = async (
         userId: user._id,
         token: tokenHash,
         isActive: true,
+        expiresAt: { $gt: new Date() },
       });
 
+      if (session) req.authenticatedSessionId = String(session._id);
       if (!session) {
         return res.status(401).json({
           success: false,

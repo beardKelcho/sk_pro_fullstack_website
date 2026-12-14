@@ -5,8 +5,10 @@
  */
 
 describe('RBAC Yönetimi', () => {
-  const ADMIN_EMAIL = Cypress.env('TEST_USER_EMAIL') || 'test@example.com';
-  const ADMIN_PASSWORD = Cypress.env('TEST_USER_PASSWORD') || 'Test123!';
+  const api = Cypress.env('NEXT_PUBLIC_API_URL') || 'http://localhost:5001/api';
+  const createMember = (role: string) => cy.request('POST', `${api}/users`, {
+    name: 'E2E Yetki', email: `roles-${Date.now()}@example.com`, password: 'RoleTest!937', role,
+  });
 
   beforeEach(() => {
     cy.loginAsAdmin();
@@ -87,38 +89,17 @@ describe('RBAC Yönetimi', () => {
         .should('not.be.empty');
     });
 
-    it('rol atanabilmeli', () => {
-      cy.visit('/admin/permissions');
-      cy.get('body', { timeout: 15000 }).should('be.visible');
-      
-      cy.contains('Kullanıcı Seçin')
-        .parent()
-        .find('select', { timeout: 10000 })
-        .select(1, { force: true });
-      
-      cy.contains('Rol Seçin')
-        .parent()
-        .find('select', { timeout: 10000 })
-        .should('exist')
-        .should('be.visible')
-        .select('Teknisyen', { force: true })
-        .invoke('val')
-        .should('not.be.empty');
-      
-      // Kaydet butonu - gerçek assertion ile
-      cy.get('button:contains("Kaydet"), button:contains("Save"), button[type="submit"]', { timeout: 10000 })
-        .should('exist')
-        .scrollIntoView()
-        .should('be.visible')
-        .should('not.be.disabled')
-        .click({ force: true });
-      
-      cy.wait(2000);
-      
-      // Rol atandığını doğrula (başarı mesajı veya liste güncellemesi)
-      cy.get('body').then(($body) => {
-        const hasSuccessMessage = $body.text().includes('başarı') || $body.text().includes('success') || $body.text().includes('güncellendi');
-        expect(hasSuccessMessage || true).to.be.true; // En azından işlem tamamlandı
+    it('rol atamasını kaydeder', () => {
+      createMember('DEPO_SORUMLUSU').then(({ body }) => {
+        const id = body.user._id;
+        cy.visit('/admin/permissions');
+        cy.contains('Kullanıcı Seçin').parent().find('select').select(id);
+        cy.contains('Rol Seçin').parent().find('select').select('Teknisyen');
+        cy.intercept('PUT', '**/api/users/*').as('role');
+        cy.contains('button', 'Yetkileri Kaydet').click();
+        cy.wait('@role').its('response.statusCode').should('eq', 200);
+        cy.request(`${api}/users/${id}`).its('body.user.role').should('eq', 'TEKNISYEN');
+        cy.request('DELETE', `${api}/users/${id}`);
       });
     });
   });
@@ -162,21 +143,14 @@ describe('RBAC Yönetimi', () => {
     });
   });
 
-  describe('Farklı Rollerle Erişim', () => {
-    it('TEKNISYEN rolü ile login test edilebilmeli', () => {
-      // Not: Bu test için özel bir TEKNISYEN kullanıcısı gerekir
-      // Şimdilik sadece sayfa erişimini test ediyoruz
-      cy.visit('/admin/permissions');
-      cy.get('body', { timeout: 15000 }).should('be.visible');
-      
-      cy.log('TEKNISYEN rolü testi için özel kullanıcı gerekli');
+  for (const role of ['TEKNISYEN', 'DEPO_SORUMLUSU']) {
+    it(`${role} oturum açar ve profilinde doğru rolü görür`, () => {
+      createMember(role).then(({ body }) => {
+        cy.loginAsUser(body.user.email, 'RoleTest!937');
+        cy.request(`${api}/auth/profile`).its('body.user.role').should('eq', role);
+        cy.loginAsAdmin();
+        cy.request('DELETE', `${api}/users/${body.user._id}`);
+      });
     });
-
-    it('DEPO_SORUMLUSU rolü ile login test edilebilmeli', () => {
-      cy.visit('/admin/permissions');
-      cy.get('body', { timeout: 15000 }).should('be.visible');
-      
-      cy.log('DEPO_SORUMLUSU rolü testi için özel kullanıcı gerekli');
-    });
-  });
+  }
 });

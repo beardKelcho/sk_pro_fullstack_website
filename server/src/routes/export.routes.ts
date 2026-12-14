@@ -4,12 +4,16 @@
  */
 import express from 'express';
 import { exportData } from '../controllers/export.controller';
-import { authenticate as protect, authorize as restrictTo } from '../middleware/auth.middleware';
+import { authenticate as protect, requirePermission } from '../middleware/auth.middleware';
+
+import { Permission } from '../config/permissions';
+import { requireDataPermission } from '../middleware/dataPermission.middleware';
 
 const router = express.Router();
 
 router.use(protect);
-router.use(restrictTo('admin', 'manager'));
+router.use(requirePermission(Permission.EXPORT_DATA));
+router.use(requireDataPermission('view'));
 
 // Generic export route
 // GET /api/export?type=inventory&format=csv

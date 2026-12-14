@@ -17,11 +17,10 @@ export const TwoFactorScreen: React.FC<Props> = ({ route, navigation }) => {
     setLoading(true);
     try {
       await verify2FA({
-        email: route.params.email,
+        challengeToken: route.params.challengeToken,
         token: token.trim() || undefined,
         backupCode: backupCode.trim() || undefined
       });
-      navigation.replace('Main');
     } catch (e: unknown) {
       Alert.alert('2FA başarısız', e instanceof Error ? e.message : 'Bilinmeyen hata');
     } finally {
@@ -32,7 +31,7 @@ export const TwoFactorScreen: React.FC<Props> = ({ route, navigation }) => {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>2FA Doğrulama</Text>
-      <Text style={styles.subtitle}>{route.params.email}</Text>
+      <Text style={styles.subtitle}>Doğrulama uygulamanızdaki kodu girin</Text>
 
       <View style={styles.card}>
         <Text style={styles.label}>Doğrulama Kodu</Text>
@@ -45,7 +44,7 @@ export const TwoFactorScreen: React.FC<Props> = ({ route, navigation }) => {
           style={styles.input}
         />
 
-        <Text style={[styles.label, { marginTop: 12 }]}>Backup Code (opsiyonel)</Text>
+        <Text style={[styles.label, { marginTop: 12 }]}>Yedek kod (isteğe bağlı)</Text>
         <TextInput
           value={backupCode}
           onChangeText={setBackupCode}
@@ -55,7 +54,8 @@ export const TwoFactorScreen: React.FC<Props> = ({ route, navigation }) => {
           style={styles.input}
         />
 
-        <PrimaryButton label={loading ? 'Doğrulanıyor…' : 'Doğrula'} onPress={handleVerify} disabled={loading} style={{ marginTop: 16 }} />
+        <PrimaryButton label={loading ? 'Doğrulanıyor…' : 'Doğrula'} onPress={handleVerify} disabled={loading || (!token.trim() && !backupCode.trim())} style={{ marginTop: 16 }} />
+        <PrimaryButton label="Girişe dön" disabled={loading} onPress={() => navigation.replace('Login')} style={{ marginTop: 12 }} />
       </View>
     </View>
   );

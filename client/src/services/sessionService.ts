@@ -18,6 +18,7 @@ export interface Session {
 export interface SessionsResponse {
   success: boolean;
   sessions: Session[];
+  currentSessionId?: string;
 }
 
 /**

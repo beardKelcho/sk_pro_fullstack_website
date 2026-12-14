@@ -12,42 +12,6 @@ jest.mock('../../models', () => ({
   User: { find: jest.fn() }
 }));
 
-// Mock ExcelJS
-jest.mock('exceljs', () => {
-  return {
-    __esModule: true,
-    default: {
-      Workbook: jest.fn().mockImplementation(() => ({
-        addWorksheet: jest.fn().mockReturnValue({
-          addRow: jest.fn(),
-          getRow: jest.fn().mockReturnValue({ font: {}, fill: {}, alignment: {} }),
-          getColumn: jest.fn().mockReturnValue({ width: 0 }),
-        }),
-        xlsx: { write: jest.fn().mockResolvedValue(undefined) },
-      })),
-    },
-  };
-});
-
-// Mock PDFKit
-jest.mock('pdfkit', () => {
-  return jest.fn().mockImplementation(() => ({
-    pipe: jest.fn(),
-    fontSize: jest.fn().mockReturnThis(),
-    text: jest.fn().mockReturnThis(),
-    moveDown: jest.fn().mockReturnThis(),
-    rect: jest.fn().mockReturnThis(),
-    stroke: jest.fn().mockReturnThis(),
-    font: jest.fn().mockReturnThis(),
-    addPage: jest.fn().mockReturnThis(),
-    end: jest.fn(),
-    y: 0,
-    page: { width: 500, height: 800 },
-    moveTo: jest.fn().mockReturnThis(),
-    lineTo: jest.fn().mockReturnThis()
-  }));
-});
-
 // Mock Audit Logger
 jest.mock('../../utils/auditLogger', () => ({
   logAction: jest.fn()
@@ -93,16 +57,15 @@ describe('Export Controller (Generic)', () => {
       mockRequest.query = { type: 'equipment' };
       const mockEquipment = [{ name: 'Test Eq', type: 'Test Type' }];
 
-      (Equipment.find as jest.Mock).mockReturnValue({
-        lean: jest.fn().mockResolvedValue(mockEquipment)
-      });
+      const query = { populate: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue(mockEquipment) };
+      (Equipment.find as jest.Mock).mockReturnValue(query);
 
       await exportController.exportData(mockRequest as Request, mockResponse as Response);
 
       expect(Equipment.find).toHaveBeenCalled();
       expect(mockSetHeader).toHaveBeenCalledWith('Content-Type', 'text/csv; charset=utf-8');
       expect(mockSetHeader).toHaveBeenCalledWith('Content-Disposition', 'attachment; filename=equipment-export.csv');
-      expect(mockWrite).toHaveBeenCalledWith('\ufeff');
+      expect(mockEnd.mock.calls[0][0].toString()).toContain('Test Eq');
       expect(mockEnd).toHaveBeenCalled();
     });
   });
@@ -172,9 +135,7 @@ describe('Export Controller (Generic)', () => {
     it('should handle database errors', async () => {
       mockRequest.query = { type: 'equipment' };
 
-      (Equipment.find as jest.Mock).mockReturnValue({
-        lean: jest.fn().mockRejectedValue(new Error('Database error'))
-      });
+      (Equipment.find as jest.Mock).mockReturnValue({ populate: jest.fn().mockReturnThis(), lean: jest.fn().mockRejectedValue(new Error('Database error')) });
 
       await exportController.exportData(mockRequest as Request, mockResponse as Response);
 

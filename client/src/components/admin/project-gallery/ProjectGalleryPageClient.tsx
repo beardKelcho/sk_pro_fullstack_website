@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { getAllImages, createImage, deleteImage, deleteMultipleImages, updateImage, SiteImage } from '@/services/siteImageService';
+import { getAllImages, uploadImage, deleteImage, deleteMultipleImages, updateImage, SiteImage } from '@/services/siteImageService';
 import { toast } from 'react-toastify';
 import { getImageUrl } from '@/utils/imageUrl';
 import LazyImage from '@/components/common/LazyImage';
@@ -76,56 +76,27 @@ export default function ProjectGalleryPage() {
 
     setUploading(true);
     try {
-      // Çoklu dosya yükleme
-      const formData = new FormData();
-      selectedFiles.forEach(file => {
-        formData.append('files', file);
-      });
-
-      /** Cookie-based auth — withCredentials ile token otomatik gönderilir, localStorage kullanılmaz */
-      const uploadResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001/api'}/upload/multiple?type=site-images`, {
-        method: 'POST',
-        credentials: 'include',
-        body: formData,
-      });
-
-      if (!uploadResponse.ok) {
-        throw new Error('Dosya yükleme başarısız');
+      let uploadedCount = 0;
+      for (const file of selectedFiles) {
+        const formData = new FormData();
+        formData.append('category', 'project');
+        formData.append('image', file);
+        formData.append('order', String(images.length + uploadedCount));
+        await uploadImage(formData);
+        uploadedCount += 1;
+        setSelectedFiles(current => current.filter(item => item !== file));
       }
 
-      const uploadData = await uploadResponse.json();
-
-      if (!uploadData.success || !uploadData.files || uploadData.files.length === 0) {
-        throw new Error('Dosya yükleme başarısız');
-      }
-
-      // Her dosya için veritabanına kayıt oluştur
-      const uploadPromises = uploadData.files.map(async (fileData: any, index: number) => {
-        const imagePath = fileData.url.replace(/^\/uploads\//, '');
-
-        return createImage({
-          filename: fileData.filename,
-          originalName: fileData.originalname,
-          path: imagePath,
-          url: fileData.url,
-          category: 'project',
-          order: images.length + index,
-          isActive: true,
-        });
-      });
-
-      await Promise.all(uploadPromises);
-
-      toast.success(`${uploadData.files.length} proje görseli başarıyla yüklendi`);
+      toast.success(`${uploadedCount} proje görseli başarıyla yüklendi`);
       setShowUploadModal(false);
       setSelectedFiles([]);
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
-      fetchImages();
     } catch (error: any) {
       toast.error(error.message || 'Resimler yüklenirken bir hata oluştu');
     } finally {
+      await fetchImages();
       setUploading(false);
     }
   };
@@ -515,6 +486,7 @@ export default function ProjectGalleryPage() {
                   <input
                     ref={fileInputRef}
                     type="file"
+                    disabled={uploading}
                     accept="image/*"
                     multiple
                     onChange={handleFileSelect}

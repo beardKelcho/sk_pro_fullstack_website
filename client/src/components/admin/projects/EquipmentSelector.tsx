@@ -1,16 +1,20 @@
 import { useState, useEffect, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
 import { QrCode, Search, ShoppingCart, X, Plus } from 'lucide-react';
+import { useScanQRCode } from '@/services/qrCodeService';
 import QRScanner from '../QRScanner';
-import inventoryService from '@/services/inventoryService';
+import inventoryService, { type InventoryItem } from '@/services/inventoryService';
 
 interface EquipmentSelectorProps {
     selectedEquipment: string[];
+    onItemsChange?: (items: Record<string, InventoryItem>) => void;
     onSelectionChange: (ids: string[]) => void;
 }
 
-export default function EquipmentSelector({ selectedEquipment, onSelectionChange }: EquipmentSelectorProps) {
+export default function EquipmentSelector({ selectedEquipment, onSelectionChange, onItemsChange }: EquipmentSelectorProps) {
+    const queryClient = useQueryClient();
+    const scan = useScanQRCode();
     const [searchTerm, setSearchTerm] = useState('');
     const [activeCategory, setActiveCategory] = useState<string>('all');
     const [isQRScannerOpen, setIsQRScannerOpen] = useState(false);
@@ -20,20 +24,23 @@ export default function EquipmentSelector({ selectedEquipment, onSelectionChange
         queryKey: ['categories'],
         queryFn: () => inventoryService.getCategories()
     });
-    const categories = categoriesData?.categories || [];
+    const categories = categoriesData?.data || [];
 
     // Fetch Inventory
-    const { data: inventoryData } = useQuery({
-        queryKey: ['inventory', activeCategory, searchTerm],
-        queryFn: () => inventoryService.getItems({
+    const { data: inventoryData, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
+        queryKey: ['inventory', 'selector', activeCategory, searchTerm],
+        initialPageParam: 1,
+        queryFn: ({ pageParam }) => inventoryService.getItems({
+            page: pageParam,
             category: activeCategory === 'all' ? undefined : activeCategory,
             search: searchTerm,
             status: 'AVAILABLE', // Only show available items
             limit: 50
         }),
-        staleTime: 60000
+        getNextPageParam: ({ pagination }) => pagination && pagination.page < pagination.pages ? pagination.page + 1 : undefined,
+        staleTime: 0
     });
-    const items = useMemo(() => inventoryData?.data || [], [inventoryData?.data]);
+    const items = useMemo(() => inventoryData?.pages.flatMap(page => page.data as InventoryItem[]).filter(item => item.quantity > 0) ?? [], [inventoryData]);
 
     // Handle QR Scan
     const handleScanSuccess = (result: any) => {
@@ -43,14 +50,11 @@ export default function EquipmentSelector({ selectedEquipment, onSelectionChange
             if (selectedEquipment.includes(eqId)) {
                 toast.warning('Bu ekipman zaten listede.');
                 // Play error sound?
-            } else if (result.equipment.status !== 'AVAILABLE') {
+            } else if (result.equipment.status !== 'AVAILABLE' || result.equipment.quantity < 1) {
                 toast.error(`Ekipman müsait değil: ${result.equipment.status}`);
             } else {
                 onSelectionChange([...selectedEquipment, eqId]);
                 toast.success(`${result.equipment.name} eklendi.`);
-                // Play beep sound
-                const audio = new Audio('/sounds/beep.mp3'); // Assuming file exists or fails silently
-                audio.play().catch(() => undefined);
             }
         }
     };
@@ -63,18 +67,15 @@ export default function EquipmentSelector({ selectedEquipment, onSelectionChange
         }
     };
 
-    // Derived state for basket items (needs full objects, but we only have IDs in prop)
-    // We can find them in the `items` list if loaded, but better to maybe fetch details or assume user can see count.
-    // For "Right Panel" we need names.
-    // Option: Keep a local map of Id -> Item, updated when items fetched or scanned.
-    const [itemMap, setItemMap] = useState<Record<string, any>>({});
+    const [itemMap, setItemMap] = useState<Record<string, InventoryItem>>({});
+    useEffect(() => { onItemsChange?.(itemMap); }, [itemMap, onItemsChange]);
 
     useEffect(() => {
         if (items.length > 0) {
             setItemMap(prev => {
                 const newMap = { ...prev };
                 let hasChanges = false;
-                items.forEach((item: any) => {
+                items.forEach((item) => {
                     // Primitive id check / shallow diff
                     if (!newMap[item._id] || newMap[item._id].updatedAt !== item.updatedAt) {
                         newMap[item._id] = item;
@@ -86,8 +87,28 @@ export default function EquipmentSelector({ selectedEquipment, onSelectionChange
         }
     }, [items]);
 
+    // Previously assigned items are absent from the available-stock query.
+    useEffect(() => {
+        let cancelled = false;
+        const missing = selectedEquipment.filter(id => !itemMap[id]);
+        if (missing.length) {
+            Promise.all(missing.map(async id => {
+                try { return [id, (await inventoryService.getItem(id)).data]; }
+                catch { return [id, { name: 'Kayıt alınamadı' }]; }
+            })).then(entries => {
+                if (!cancelled) setItemMap(prev => ({ ...prev, ...Object.fromEntries(entries) }));
+            });
+        }
+        return () => { cancelled = true; };
+    }, [selectedEquipment, itemMap]);
+
     // Update map manually on scan success if item not in list
     const handleScanSuccessWithMapUpdate = (result: any) => {
+        if (result.isCase) {
+            void queryClient.invalidateQueries({ queryKey: ['inventory'] });
+            void queryClient.invalidateQueries({ queryKey: ['projects'] });
+            return;
+        }
         if (result.equipment) {
             setItemMap(prev => ({ ...prev, [result.equipment._id]: result.equipment }));
             handleScanSuccess(result);
@@ -105,6 +126,7 @@ export default function EquipmentSelector({ selectedEquipment, onSelectionChange
                         placeholder="Ekipman ara..."
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
+                        onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}
                         className="w-full pl-9 pr-4 py-2 bg-gray-100 dark:bg-gray-700 border-none rounded-lg focus:ring-2 focus:ring-blue-500"
                     />
                 </div>
@@ -117,59 +139,29 @@ export default function EquipmentSelector({ selectedEquipment, onSelectionChange
                         type="text"
                         placeholder="QR kod okutun..."
                         className="w-full pl-9 pr-4 py-2 bg-white border-2 border-blue-500 rounded-lg focus:ring-2 focus:ring-blue-500 shadow-sm"
-                        onKeyDown={async (e) => {
-                            if (e.key === 'Enter') {
-                                const input = e.currentTarget;
-                                const val = input.value.trim();
-                                if (!val) return;
-
-                                // Parse Value
-                                let id = val;
+                        disabled={scan.isPending}
+                        onKeyDown={async (event) => {
+                            if (event.key !== 'Enter') return;
+                            event.preventDefault();
+                            const input = event.currentTarget;
+                            const raw = input.value.trim();
+                            if (!raw || scan.isPending) return;
+                            let code = raw;
+                            if (raw.startsWith('{')) {
                                 try {
-                                    const parsed = JSON.parse(val);
-                                    if (parsed.id) id = parsed.id;
-                                    else if (parsed._id) id = parsed._id;
-                                } catch (err) { }
-
-                                // Toggle Logic
-                                if (selectedEquipment.includes(id)) {
-                                    // Remove
-                                    onSelectionChange(selectedEquipment.filter(eqId => eqId !== id));
-                                    toast.info('Ekipman çıkarıldı');
-                                    // Play remove sound if available
-                                } else {
-                                    // Add - Verify availability first
-                                    // We need to fetch item details to check status if not in current list
-                                    try {
-                                        // Check if we already have it in items list
-                                        const existingItem = items.find((i: any) => i._id === id);
-                                        if (existingItem) {
-                                            if (existingItem.status !== 'AVAILABLE') {
-                                                toast.error(`Ekipman müsait değil: ${existingItem.status}`);
-                                            } else {
-                                                onSelectionChange([...selectedEquipment, id]);
-                                                toast.success(`${existingItem.name} eklendi`);
-                                            }
-                                        } else {
-                                            // Fetch from API
-                                            const item = await inventoryService.getItem(id);
-                                            if (item) {
-                                                if (item.status !== 'AVAILABLE') {
-                                                    toast.error(`Ekipman müsait değil: ${item.status}`);
-                                                } else {
-                                                    setItemMap(prev => ({ ...prev, [item._id]: item }));
-                                                    onSelectionChange([...selectedEquipment, item._id]);
-                                                    toast.success(`${item.name} eklendi`);
-                                                }
-                                            }
-                                        }
-                                    } catch (error) {
-                                        toast.error('Ekipman bulunamadı');
-                                    }
-                                }
-
-                                // Clear input
+                                    const parsed = JSON.parse(raw);
+                                    code = String(parsed.id || parsed._id || parsed.equipmentId || raw);
+                                } catch { /* a raw serial number */ }
+                            }
+                            try {
+                                const result = await scan.mutateAsync({ qrContent: code });
+                                if (!result.equipment) return toast.error('Bu kod ekipmana ait değil');
+                                const id = result.equipment._id;
+                                if (selectedEquipment.includes(id)) toggleSelection(id);
+                                else handleScanSuccessWithMapUpdate(result);
                                 input.value = '';
+                            } catch {
+                                toast.error('Ekipman bulunamadı veya etiket pasif');
                             }
                         }}
                     />
@@ -190,6 +182,7 @@ export default function EquipmentSelector({ selectedEquipment, onSelectionChange
                 <div className="w-48 bg-white dark:bg-gray-800 border-r border-gray-200 dark:border-gray-700 overflow-y-auto hidden md:block">
                     <div className="p-2">
                         <button
+                            type="button"
                             onClick={() => setActiveCategory('all')}
                             className={`w-full text-left px-3 py-2 rounded-md mb-1 text-sm font-medium ${activeCategory === 'all' ? 'bg-blue-50 text-blue-600 dark:bg-blue-900/20 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700'}`}
                         >
@@ -197,6 +190,7 @@ export default function EquipmentSelector({ selectedEquipment, onSelectionChange
                         </button>
                         {categories.map((cat: any) => (
                             <button
+                                type="button"
                                 key={cat._id}
                                 onClick={() => setActiveCategory(cat._id)}
                                 className={`w-full text-left px-3 py-2 rounded-md mb-1 text-sm font-medium truncate ${activeCategory === cat._id ? 'bg-blue-50 text-blue-600 dark:bg-blue-900/20 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700'}`}
@@ -210,7 +204,7 @@ export default function EquipmentSelector({ selectedEquipment, onSelectionChange
                 {/* Center Panel: Equipment Grid */}
                 <div className="flex-1 overflow-y-auto p-4 content-start">
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {items.map((item: any) => (
+                        {items.map((item) => (
                             <div
                                 key={item._id}
                                 onClick={() => toggleSelection(item._id)}
@@ -238,7 +232,13 @@ export default function EquipmentSelector({ selectedEquipment, onSelectionChange
                                 </div>
                             </div>
                         ))}
-                        {items.length === 0 && (
+                        {hasNextPage && (
+                            <button type="button" className="col-span-full p-2 text-blue-600"
+                                disabled={isFetchingNextPage} onClick={() => fetchNextPage()}>
+                                {isFetchingNextPage ? 'Yükleniyor…' : 'Daha fazla göster'}
+                            </button>
+                        )}
+                        {items.length === 0 && !hasNextPage && (
                             <div className="col-span-full py-12 text-center text-gray-500">
                                 Ekipman bulunamadı.
                             </div>
@@ -255,6 +255,7 @@ export default function EquipmentSelector({ selectedEquipment, onSelectionChange
                         </div>
                         {selectedEquipment.length > 0 && (
                             <button
+                                type="button"
                                 onClick={() => onSelectionChange([])}
                                 className="text-xs text-red-500 hover:text-red-600"
                             >
@@ -274,6 +275,8 @@ export default function EquipmentSelector({ selectedEquipment, onSelectionChange
                                         <div className="text-xs text-gray-500">{item?.serialNumber || id.slice(-6)}</div>
                                     </div>
                                     <button
+                                        type="button"
+                                        aria-label="Ekipmanı çıkar"
                                         onClick={() => toggleSelection(id)}
                                         className="text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"
                                     >

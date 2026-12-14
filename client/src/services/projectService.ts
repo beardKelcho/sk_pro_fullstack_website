@@ -26,6 +26,7 @@ export interface Project {
 export const getAllProjects = async (params?: {
   status?: string;
   search?: string;
+  teamMember?: string;
   dateScope?: 'upcoming' | 'past' | 'all';
   startDate?: string;
   endDate?: string;
@@ -41,6 +42,21 @@ export const getAllProjects = async (params?: {
     logger.error('getAllProjects error:', apiError);
     throw new Error(getUserFriendlyMessage(apiError));
   }
+};
+
+export const getOpenProjects = async (): Promise<Project[]> => {
+  const options: Project[] = [];
+  let page = 1;
+  let totalPages = 1;
+  do {
+      const result = await getAllProjects({ page, limit: 100 });
+      options.push(...result.projects.filter(project =>
+          project.status !== 'COMPLETED' && project.status !== 'CANCELLED'
+      ));
+      totalPages = result.totalPages;
+      page++;
+  } while (page <= totalPages);
+  return options;
 };
 
 export const getProjectById = async (id: string): Promise<Project> => {
@@ -65,7 +81,7 @@ export const createProject = async (data: Partial<Project>): Promise<Project> =>
   }
 };
 
-export const updateProject = async (id: string, data: Partial<Project>): Promise<Project> => {
+export const updateProject = async (id: string, data: Partial<Project> & { appendNote?: string }): Promise<Project> => {
   try {
     const res = await apiClient.put(`/projects/${id}`, data);
     return res.data.project || res.data;
@@ -90,6 +106,7 @@ export const deleteProject = async (id: string): Promise<void> => {
 export const useProjects = (params?: {
   status?: string;
   search?: string;
+  teamMember?: string;
   dateScope?: 'upcoming' | 'past' | 'all';
   startDate?: string;
   endDate?: string;

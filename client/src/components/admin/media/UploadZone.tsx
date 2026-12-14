@@ -2,11 +2,14 @@ import React, { useCallback, useState } from 'react';
 import { UploadCloud, X, File as FileIcon } from 'lucide-react';
 
 interface UploadZoneProps {
-    onUpload: (files: File[]) => void;
+    onUpload: (files: File[]) => void | Promise<void>;
     isUploading: boolean;
+    onComplete?: () => void;
 }
 
-const UploadZone: React.FC<UploadZoneProps> = ({ onUpload, isUploading }) => {
+const UploadZone: React.FC<UploadZoneProps> = ({ onUpload, isUploading, onComplete }) => {
+    const [error, setError] = useState<string | null>(null);
+    const [uploading, setUploading] = useState(false);
     const [isDragActive, setIsDragActive] = useState(false);
     const [pendingFiles, setPendingFiles] = useState<File[]>([]);
 
@@ -25,28 +28,43 @@ const UploadZone: React.FC<UploadZoneProps> = ({ onUpload, isUploading }) => {
         e.stopPropagation();
         setIsDragActive(false);
 
+        if (isUploading || uploading) return;
         if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-            setPendingFiles(prev => [...prev, ...Array.from(e.dataTransfer.files)]);
+            const files = Array.from(e.dataTransfer.files);
+            setPendingFiles(prev => [...prev, ...files]);
         }
-    }, []);
+    }, [isUploading, uploading]);
 
     const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files && e.target.files.length > 0) {
-            setPendingFiles(prev => [...prev, ...Array.from(e.target.files!)]);
+            const files = Array.from(e.target.files);
+            setPendingFiles(prev => [...prev, ...files]);
         }
+        e.target.value = '';
     };
 
     const removeFile = (index: number) => {
         setPendingFiles(prev => prev.filter((_, i) => i !== index));
     };
 
-    const triggerUpload = () => {
-        onUpload(pendingFiles);
-        setPendingFiles([]);
+    const triggerUpload = async () => {
+        if (uploading || isUploading) return;
+        setUploading(true);
+        setError(null);
+        try {
+            for (const file of pendingFiles) {
+                await onUpload([file]);
+                setPendingFiles(current => current.filter(item => item !== file));
+            }
+            onComplete?.();
+        } catch {
+            setError('Yükleme tamamlanamadı. Yüklenmeyen dosyalar listede tutuldu; tekrar deneyebilirsiniz.');
+        } finally { setUploading(false); }
     };
 
     return (
         <div className="space-y-4">
+            {error && <p role="alert" className="text-red-600">{error}</p>}
             {/* Drop Area */}
             <div
                 className={`relative border-2 border-dashed rounded-xl p-10 text-center transition-all duration-300
@@ -61,6 +79,8 @@ const UploadZone: React.FC<UploadZoneProps> = ({ onUpload, isUploading }) => {
             >
                 <input
                     type="file"
+                    aria-label="Medya dosyaları seç"
+                    disabled={isUploading || uploading}
                     multiple
                     className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                     onChange={handleFileSelect}
@@ -90,6 +110,7 @@ const UploadZone: React.FC<UploadZoneProps> = ({ onUpload, isUploading }) => {
                         </h4>
                         <div className="flex gap-2">
                             <button
+                                disabled={isUploading || uploading}
                                 onClick={() => setPendingFiles([])}
                                 className="px-3 py-1.5 text-sm text-gray-500 hover:text-red-500 transition-colors"
                             >
@@ -97,10 +118,10 @@ const UploadZone: React.FC<UploadZoneProps> = ({ onUpload, isUploading }) => {
                             </button>
                             <button
                                 onClick={triggerUpload}
-                                disabled={isUploading}
+                                disabled={isUploading || uploading}
                                 className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition-all shadow-sm flex items-center gap-2"
                             >
-                                {isUploading ? 'Yükleniyor...' : 'Yüklemeyi Başlat'}
+                                {isUploading || uploading ? 'Yükleniyor...' : 'Yüklemeyi Başlat'}
                             </button>
                         </div>
                     </div>
@@ -120,6 +141,8 @@ const UploadZone: React.FC<UploadZoneProps> = ({ onUpload, isUploading }) => {
                                     </p>
                                 </div>
                                 <button
+                                    aria-label={`${file.name} dosyasını kaldır`}
+                                    disabled={isUploading || uploading}
                                     onClick={() => removeFile(i)}
                                     className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-full transition-colors opacity-0 group-hover:opacity-100"
                                 >

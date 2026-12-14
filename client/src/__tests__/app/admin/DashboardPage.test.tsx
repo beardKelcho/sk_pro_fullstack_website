@@ -3,6 +3,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 
 const refreshMock = jest.fn();
 
+jest.mock('@/services/widgetService', () => ({ getUserWidgets: jest.fn().mockResolvedValue([]) }));
+
 jest.mock('next/link', () => ({
   __esModule: true,
   default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,

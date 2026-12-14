@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import { VersionHistory } from '../models';
 import { getVersionHistory, rollbackToVersion } from '../utils/versionHistory';
 import logger from '../utils/logger';
+import { hasPermission, Permission } from '../config/permissions';
 import { logAction } from '../utils/auditLogger';
 
 /**
@@ -12,8 +13,8 @@ import { logAction } from '../utils/auditLogger';
 export const getResourceVersionHistory = async (req: Request, res: Response) => {
   try {
     const { resource, resourceId } = req.params;
-    const page = parseInt(req.query.page as string) || 1;
-    const limit = parseInt(req.query.limit as string) || 50;
+    const page = Math.max(1, parseInt(req.query.page as string) || 1);
+    const limit = Math.max(1, Math.min(100, parseInt(req.query.limit as string) || 50));
 
     if (!['Equipment', 'Project', 'Task', 'Client', 'Maintenance'].includes(resource)) {
       return res.status(400).json({
@@ -56,6 +57,7 @@ export const getVersionById = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
 
+    if (!mongoose.isValidObjectId(id)) return res.status(400).json({ success: false, message: 'Geçersiz versiyon ID' });
     const version = await VersionHistory.findById(id)
       .populate('changedBy', 'name email')
       .lean();
@@ -67,6 +69,7 @@ export const getVersionById = async (req: Request, res: Response) => {
       });
     }
 
+    if (!req.user || !hasPermission(req.user.role, `${version.resource.toLowerCase()}:view` as Permission, req.user.permissions)) return res.status(403).json({ success: false, message: 'Bu kayda erişim yetkiniz yok' });
     res.status(200).json({
       success: true,
       version,
@@ -101,8 +104,8 @@ export const rollbackVersion = async (req: Request, res: Response) => {
       });
     }
 
-    const versionNumber = parseInt(version);
-    if (isNaN(versionNumber)) {
+    const versionNumber = Number(version);
+    if (!Number.isSafeInteger(versionNumber) || versionNumber < 1) {
       return res.status(400).json({
         success: false,
         message: 'Geçersiz versiyon numarası',
@@ -142,7 +145,7 @@ export const rollbackVersion = async (req: Request, res: Response) => {
   } catch (error: unknown) {
     const appError = error as AppError;
     logger.error('Rollback hatası:', error);
-    res.status(500).json({
+    res.status(error instanceof AppError ? error.statusCode : 500).json({
       success: false,
       message: appError?.message || (error as Error)?.message || 'Rollback yapılamadı',
     });

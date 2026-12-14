@@ -5,68 +5,84 @@ import logger from '../utils/logger';
 import mongoose from 'mongoose';
 import axios from 'axios';
 
+import CalendarEventLink from '../models/CalendarEventLink';
+import { exchangeCalendarToken, Provider } from './calendarOAuth';
+import type { IUser } from '../models/User';
+
+const tokenFields = '+googleTokens.accessToken +googleTokens.refreshToken +googleTokens.expiryDate ' +
+    '+outlookTokens.accessToken +outlookTokens.refreshToken +outlookTokens.expiryDate';
+const providers = { google: googleCalendarService, outlook: outlookCalendarService };
+
+async function accessFor(user: Pick<IUser, '_id' | 'googleTokens' | 'outlookTokens'>, provider: Provider) {
+    const field = provider === 'google' ? 'googleTokens' : 'outlookTokens';
+    const tokens = user[field];
+    if (!tokens?.accessToken && !tokens?.refreshToken) return;
+    if (tokens.accessToken && (!tokens.expiryDate || tokens.expiryDate > Date.now() + 60000)) return tokens.accessToken;
+    if (!tokens.refreshToken) return;
+    const next = await exchangeCalendarToken(provider, { refresh: tokens.refreshToken });
+    const fields = Object.fromEntries(Object.entries(next).map(([key, value]) => [`${field}.${key}`, value]));
+    const result = await User.updateOne({ _id: user._id, [`${field}.refreshToken`]: tokens.refreshToken }, { $set: fields });
+    return result.matchedCount ? next.accessToken : undefined;
+}
+
 class CalendarSyncService {
-    /**
-     * Sycns a project event to all assigned team members.
-     * This is an asynchronous fire-and-forget method.
-     */
-    async syncProjectEvent(project: Record<string, unknown>, isUpdate: boolean = false): Promise<void> {
-        try {
-            if (project._isFromSync) return; // Sonsuz döngüyü önle (Webhook'tan gelmişse tekrar Google'a atma)
-
-            if (!project.team || !Array.isArray(project.team) || project.team.length === 0) return;
-
-            const projectTeamIds = (project.team as Array<{ _id?: unknown } | string>).map((user) => typeof user === 'string' ? user : String(user?._id || user));
-            const users = await User.find({ _id: { $in: projectTeamIds } }).select('+googleTokens +outlookTokens').lean();
-
-            const eventData = {
-                summary: `Proje: ${project.name}`,
-                description: `Açıklama: ${project.description || 'Belirtilmedi'}\nDurum: ${project.status}`,
-                location: (project.location as { address?: string })?.address || 'Belirtilmedi',
-                startDate: new Date(project.startDate as string | number | Date),
-                endDate: new Date((project.endDate || project.startDate) as string | number | Date),
-                attendees: users.map(u => u.email)
-            };
-
-            for (const user of users) {
-                if (user.googleTokens?.accessToken) {
-                    try {
-                        let eventId = project.googleCalendarEventId as string | undefined;
-
-                        if (eventId && isUpdate) {
-                            await googleCalendarService.updateEvent(user.googleTokens.accessToken, eventId, eventData);
-                            logger.info(`Google Calendar event updated for user ${user.email}`);
-                        } else if (!isUpdate) {
-                            eventId = await googleCalendarService.createEvent(user.googleTokens.accessToken, eventData) || undefined;
-                            logger.info(`Google Calendar event created for user ${user.email}`);
-
-                            // Projeye Event ID'yi kaydet (ilk defa oluşuyorsa)
-                            if (eventId && project._id) {
-                                const Project = mongoose.model('Project');
-                                await Project.findByIdAndUpdate(project._id, { googleCalendarEventId: eventId });
-                            }
-                        }
-                    } catch (gErr) {
-                        logger.error(`Google sync error for user ${user.email}`, gErr);
-                    }
+    private async removeLinks(projectId: unknown, retain: string[]) {
+        const links = await CalendarEventLink.find({ project: String(projectId), user: { $nin: retain } });
+        for (const link of links) {
+            try {
+                const user = await User.findById(link.user).select(tokenFields);
+                if (!user) continue;
+                const token = await accessFor(user, link.provider);
+                if (token && await providers[link.provider].deleteEvent(token, link.eventId)) {
+                    await link.deleteOne();
                 }
-
-                if (user.outlookTokens?.accessToken && !isUpdate) {
-                    await outlookCalendarService.createEvent(user.outlookTokens.accessToken, eventData);
-                    logger.info(`Outlook Calendar event synced for user ${user.email}`);
-                }
+            } catch {
+                logger.warn('Takvim etkinliği kaldırılamadı', { provider: link.provider, linkId: link.id });
             }
-        } catch (error: unknown) {
-            logger.error('CalendarSyncService Error: Failed to sync project event', { error: error instanceof Error ? error.message : String(error) });
         }
     }
 
-    /**
-     * Syncs project deletion
-     */
+    async syncProjectEvent(project: Record<string, unknown>, isUpdate = false): Promise<void> {
+        if (project._isFromSync || !project._id || !Array.isArray(project.team)) return;
+        const team = (project.team as Array<{ _id?: unknown } | string>).filter(Boolean)
+            .map(user => typeof user === 'string' ? user : String(user._id || user));
+        if (isUpdate) await this.removeLinks(project._id, team);
+        if (!team.length) return;
+        const users = await User.find({ _id: { $in: team }, isActive: true }).select(tokenFields);
+        const startDate = new Date(project.startDate as Date);
+        const end = new Date((project.endDate || project.startDate) as Date);
+        const event = {
+            summary: `Proje: ${project.name}`,
+            description: `Açıklama: ${project.description || 'Belirtilmedi'}\nDurum: ${project.status}`,
+            location: typeof project.location === 'string' ? project.location : (project.location as { address?: string })?.address,
+            startDate, endDate: end > startDate ? end : new Date(startDate.getTime() + 86400000),
+        };
+
+        for (const user of users) {
+            for (const provider of ['google', 'outlook'] as const) {
+                const key = { project: String(project._id), user: user._id, provider };
+                try {
+                    const token = await accessFor(user, provider);
+                    if (!token) continue;
+                    const link = await CalendarEventLink.findOne(key);
+                    const service = providers[provider];
+                    if (link) {
+                        await service.updateEvent(token, link.eventId, event);
+                    } else {
+                        // A legacy Google ID does not identify the owning calendar.
+                        if (provider === 'google' && project.googleCalendarEventId) continue;
+                        const eventId = await service.createEvent(token, event);
+                        if (eventId) await CalendarEventLink.create({ ...key, eventId });
+                    }
+                } catch {
+                    logger.warn('Proje takvimle eşitlenemedi', { provider, projectId: project._id });
+                }
+            }
+        }
+    }
+
     async deleteProjectEvent(project: Record<string, unknown>): Promise<void> {
-        // Implementation would fetch the mapping of Project ID -> Event ID for each user and delete them.
-        logger.info(`Calendar deletion hook triggered for project ${project._id}. Note: Skeleton method.`);
+        if (project._id) await this.removeLinks(project._id, []);
     }
 
     /**
@@ -78,8 +94,9 @@ class CalendarSyncService {
             logger.info(`Starting sync from Google for user integration ${integration.user}`);
 
             // Get user's active tokens
-            const user = await User.findById(integration.user).select('+googleTokens');
-            if (!user || !user.googleTokens?.accessToken) {
+            const user = await User.findById(integration.user).select(tokenFields);
+            const accessToken = user && await accessFor(user, 'google');
+            if (!accessToken) {
                 logger.warn(`No Google tokens found for user ${integration.user}`);
                 return;
             }
@@ -97,7 +114,7 @@ class CalendarSyncService {
             let response: any;
             try {
                 response = await axios.get(`https://www.googleapis.com/calendar/v3/calendars/primary/events?${params.toString()}`, {
-                    headers: { Authorization: `Bearer ${user.googleTokens.accessToken}` }
+                    headers: { Authorization: `Bearer ${accessToken}` }
                 });
             } catch (apiErr: unknown) {
                 // Handle token expiration or invalidated syncToken (410 Gone)
@@ -135,6 +152,9 @@ class CalendarSyncService {
                 // Check if it's our own app's generated event (skip loop back if needed)
                 // Ama incremental sync ile geleni isleyelim
 
+                const linked = await CalendarEventLink.findOne({ user: integration.user, provider: 'google', eventId: event.id });
+                // A personal copy must not change the shared project when its owner edits or removes it.
+                if (linked) continue;
                 const existingProject = await Project.findOne({ googleCalendarEventId: event.id });
 
                 if (event.status === 'cancelled') {

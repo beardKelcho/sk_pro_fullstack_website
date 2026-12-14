@@ -3,9 +3,9 @@
  */
 
 import { getAllCustomers, getCustomerById, createCustomer, updateCustomer, deleteCustomer, useCustomers, useCustomerById } from '@/services/customerService';
-import axios from 'axios';
+import axios from '@/services/api/axios';
 
-jest.mock('axios');
+jest.mock('@/services/api/axios', () => ({ __esModule: true, default: { get: jest.fn(), post: jest.fn(), put: jest.fn(), patch: jest.fn(), delete: jest.fn() } }));
 const mockedAxios = axios as jest.Mocked<typeof axios>;
 
 describe('Customer Service', () => {
@@ -38,7 +38,7 @@ describe('Customer Service', () => {
       const result = await getAllCustomers();
 
       expect(result).toEqual(mockResponse.data);
-      expect(mockedAxios.get).toHaveBeenCalledWith('/api/customers', expect.any(Object));
+      expect(mockedAxios.get).toHaveBeenCalledWith('/clients', expect.any(Object));
     });
 
     it('should fetch customers with filters', async () => {
@@ -60,7 +60,7 @@ describe('Customer Service', () => {
 
       expect(result).toEqual(mockResponse.data);
       expect(mockedAxios.get).toHaveBeenCalledWith(
-        '/api/customers',
+        '/clients',
         expect.objectContaining({
           params: expect.objectContaining({
             search: 'Test',
@@ -83,7 +83,7 @@ describe('Customer Service', () => {
       const mockResponse = {
         data: {
           success: true,
-          data: mockCustomer,
+          client: mockCustomer,
         },
       };
 
@@ -92,7 +92,7 @@ describe('Customer Service', () => {
       const result = await getCustomerById('1');
 
       expect(result).toEqual(mockCustomer);
-      expect(mockedAxios.get).toHaveBeenCalledWith('/api/customers/1');
+      expect(mockedAxios.get).toHaveBeenCalledWith('/clients/1');
     });
 
     it('should handle errors', async () => {
@@ -113,7 +113,7 @@ describe('Customer Service', () => {
       const mockResponse = {
         data: {
           success: true,
-          data: { ...newCustomer, _id: '2' },
+          client: { ...newCustomer, _id: '2' },
         },
       };
 
@@ -121,8 +121,8 @@ describe('Customer Service', () => {
 
       const result = await createCustomer(newCustomer);
 
-      expect(result).toEqual(mockResponse.data.data);
-      expect(mockedAxios.post).toHaveBeenCalledWith('/api/customers', newCustomer);
+      expect(result).toEqual(mockResponse.data.client);
+      expect(mockedAxios.post).toHaveBeenCalledWith('/clients', newCustomer);
     });
 
     it('should handle errors', async () => {
@@ -142,7 +142,7 @@ describe('Customer Service', () => {
       const mockResponse = {
         data: {
           success: true,
-          data: updatedCustomer,
+          client: updatedCustomer,
         },
       };
 
@@ -151,7 +151,7 @@ describe('Customer Service', () => {
       const result = await updateCustomer('1', { name: 'Updated Customer' });
 
       expect(result).toEqual(updatedCustomer);
-      expect(mockedAxios.put).toHaveBeenCalledWith('/api/customers/1', { name: 'Updated Customer' });
+      expect(mockedAxios.put).toHaveBeenCalledWith('/clients/1', { name: 'Updated Customer' });
     });
 
     it('should handle errors', async () => {
@@ -174,7 +174,7 @@ describe('Customer Service', () => {
 
       await deleteCustomer('1');
 
-      expect(mockedAxios.delete).toHaveBeenCalledWith('/api/customers/1');
+      expect(mockedAxios.delete).toHaveBeenCalledWith('/clients/1');
     });
 
     it('should handle errors', async () => {

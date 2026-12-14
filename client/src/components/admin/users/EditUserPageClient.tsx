@@ -87,19 +87,21 @@ function EditUserContent() {
         if (user) {
           // Backend formatını frontend formatına dönüştür
           const role = mapBackendRoleToFrontend(user.role) as 'Admin' | 'Firma Sahibi' | 'Proje Yöneticisi' | 'Depo Sorumlusu' | 'Teknisyen';
+          setCity(user.city || '');
+          setDistrict(user.district || '');
           const status = user.isActive ? 'Aktif' : 'Pasif';
           
           setFormData({
             name: user.name || '',
             email: user.email || '',
             role: role,
-            department: (user as any).department || '',
+            department: user.department || '',
             status: status,
-            phone: (user as any).phone || '',
-            address: (user as any).address || '',
-            bio: (user as any).bio || '',
-            skills: (user as any).skills || [],
-            emergencyContact: (user as any).emergencyContact || '',
+            phone: user.phone || '',
+            address: user.address || '',
+            bio: user.bio || '',
+            skills: user.skills || [],
+            emergencyContact: user.emergencyContact || '',
             password: '' // Şifre alanını boş bırak
           });
         } else {
@@ -196,15 +198,16 @@ function EditUserContent() {
     try {
       const { updateUser, mapFrontendRoleToBackend } = await loadUserService();
       // API'ye gönderilecek veri - Backend formatına uygun
-      // Adresi il ve ilçe ile birleştir
-      const fullAddress = city && district 
-        ? `${formData.address ? formData.address + ', ' : ''}${district}, ${city}`
-        : formData.address;
       const userData: any = {
         name: formData.name,
         email: formData.email,
-        phone: formData.phone || undefined,
-        address: fullAddress || undefined,
+        phone: formData.phone || '',
+        address: formData.address || '',
+        city, district,
+        department: formData.department,
+        bio: formData.bio,
+        skills: formData.skills,
+        emergencyContact: formData.emergencyContact,
         role: mapFrontendRoleToBackend(formData.role) as 'ADMIN' | 'FIRMA_SAHIBI' | 'PROJE_YONETICISI' | 'DEPO_SORUMLUSU' | 'TEKNISYEN',
         isActive: formData.status === 'Aktif',
       };

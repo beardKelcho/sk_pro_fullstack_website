@@ -37,9 +37,11 @@ export default function ImportModal({ isOpen, onClose, type, onSuccess, title }:
     const selectedFile = e.target.files?.[0];
     if (!selectedFile) return;
 
+    setFile(null);
+    setImportResult(null);
     const ext = selectedFile.name.split('.').pop()?.toLowerCase();
-    if (!['xlsx', 'xls', 'csv'].includes(ext || '')) {
-      toast.error('Sadece Excel (.xlsx, .xls) ve CSV (.csv) dosyaları desteklenir');
+    if (!['xlsx', 'csv', 'json'].includes(ext || '')) {
+      toast.error('Excel (.xlsx), CSV (.csv) ve JSON (.json) dosyaları desteklenir');
       return;
     }
 
@@ -49,7 +51,6 @@ export default function ImportModal({ isOpen, onClose, type, onSuccess, title }:
     }
 
     setFile(selectedFile);
-    setImportResult(null);
   };
 
   const handleImport = async () => {
@@ -63,8 +64,10 @@ export default function ImportModal({ isOpen, onClose, type, onSuccess, title }:
       setImportResult(result.result);
 
       if (result.result.success > 0) {
-        toast.success(result.message);
-        onSuccess?.();
+        setFile(null);
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        if (result.result.failed === 0) toast.success(result.message);
+        if (result.result.failed === 0) onSuccess?.();
       }
 
       if (result.result.failed > 0) {
@@ -158,13 +161,14 @@ export default function ImportModal({ isOpen, onClose, type, onSuccess, title }:
           {/* Dosya Seçimi */}
           <div className="mb-6">
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-              Dosya Seçin (Excel veya CSV)
+              Dosya Seçin (Excel, CSV veya JSON)
             </label>
             <div className="flex items-center gap-4">
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".xlsx,.xls,.csv"
+                aria-label="İçe aktarılacak dosya"
+                accept=".xlsx,.csv,.json"
                 onChange={handleFileSelect}
                 disabled={isImporting}
                 className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-primary file:text-white hover:file:bg-primary-dark disabled:opacity-50"
@@ -236,6 +240,9 @@ export default function ImportModal({ isOpen, onClose, type, onSuccess, title }:
               </div>
 
               {/* Hatalar */}
+              {importResult.success > 0 && importResult.failed > 0 && (
+                <p className="text-sm text-amber-700 dark:text-amber-300">Başarılı kayıtlar eklendi. Tekrar yüklerken yalnız hatalı satırları seçin.</p>
+              )}
               {importResult.errors.length > 0 && (
                 <div className="mb-4">
                   <h4 className="font-medium text-gray-900 dark:text-white mb-2">

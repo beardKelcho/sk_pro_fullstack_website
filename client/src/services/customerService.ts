@@ -17,6 +17,12 @@ export interface Customer {
   status?: 'Active' | 'Inactive' | string;
   notes?: string;
   taxNumber?: string;
+  taxOffice?: string;
+  website?: string;
+  city?: string;
+  district?: string;
+  country?: string;
+  projectCount?: number;
   contacts?: {
     name: string;
     phone: string;
@@ -89,7 +95,9 @@ export const deleteCustomer = async (id: string): Promise<void> => {
 export const getStatusLabel = (status: string): string => {
   const statuses: Record<string, string> = {
     'Aktif': 'Aktif',
-    'Pasif': 'Pasif'
+    'Pasif': 'Pasif',
+    'Active': 'Aktif',
+    'Inactive': 'Pasif'
   };
   return statuses[status] || status;
 };

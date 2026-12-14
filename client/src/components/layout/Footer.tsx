@@ -259,7 +259,7 @@ const Footer = () => {
           </div>
         </div>
 
-        <div className="mt-16 border-t border-white/10 pt-8 text-center text-sm text-gray-500">
+        <div className="mt-16 border-t border-white/10 pt-8 text-center text-sm text-gray-300">
           <p>© Copyright All right Reserved 2017 Design By SK Production Management</p>
         </div>
       </div>

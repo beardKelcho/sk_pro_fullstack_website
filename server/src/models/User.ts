@@ -2,6 +2,7 @@ import mongoose, { Document, Schema } from 'mongoose';
 import bcrypt from 'bcryptjs';
 
 export interface IUser extends Document {
+  id: string;
   name: string;
   email: string;
   password: string;
@@ -9,6 +10,12 @@ export interface IUser extends Document {
   permissions?: string[]; // Özel yetkiler (rol yetkilerine ek olarak veya rol yetkilerini override eder)
   isActive: boolean;
   phone?: string;
+  department?: string;
+  bio?: string;
+  skills?: string[];
+  emergencyContact?: string;
+  city?: string;
+  district?: string;
   address?: string;
   // 2FA (İki Faktörlü Kimlik Doğrulama) - Opsiyonel
   is2FAEnabled: boolean;
@@ -65,6 +72,12 @@ const UserSchema: Schema = new Schema(
       type: [String],
       default: [],
     },
+    department: { type: String, trim: true },
+    bio: { type: String, trim: true },
+    skills: [String],
+    emergencyContact: { type: String, trim: true },
+    city: { type: String, trim: true },
+    district: { type: String, trim: true },
     phone: {
       type: String,
       trim: true,
@@ -112,16 +125,10 @@ const UserSchema: Schema = new Schema(
 );
 
 // Şifre hashleme middleware'i
-UserSchema.pre('save', async function (next) {
-  if (!this.isModified('password')) return next();
-
-  try {
-    const salt = await bcrypt.genSalt(10);
-    this.password = await bcrypt.hash(this.password as string, salt);
-    next();
-  } catch (error: unknown) {
-    next(error as mongoose.CallbackError);
-  }
+UserSchema.pre('save', async function () {
+  if (!this.isModified('password')) return;
+  const salt = await bcrypt.genSalt(10);
+  this.password = await bcrypt.hash(this.password as string, salt);
 });
 
 // Şifre karşılaştırma methodu

@@ -3,6 +3,7 @@ import mongoose, { Document, Schema } from 'mongoose';
 export interface IPushSubscription extends Document {
   userId: mongoose.Types.ObjectId;
   endpoint: string;
+  type: 'web' | 'expo';
   keys: {
     p256dh: string;
     auth: string;
@@ -26,14 +27,15 @@ const PushSubscriptionSchema: Schema = new Schema(
       unique: true,
       trim: true,
     },
+    type: { type: String, enum: ['web', 'expo'], default: 'web' },
     keys: {
       p256dh: {
         type: String,
-        required: [true, 'p256dh key gereklidir'],
+        required: function(this: IPushSubscription) { return this.type !== 'expo'; },
       },
       auth: {
         type: String,
-        required: [true, 'auth key gereklidir'],
+        required: function(this: IPushSubscription) { return this.type !== 'expo'; },
       },
     },
     userAgent: {

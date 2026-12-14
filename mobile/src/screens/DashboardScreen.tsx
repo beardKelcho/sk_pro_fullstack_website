@@ -53,6 +53,7 @@ export const DashboardScreen: React.FC = () => {
         <Text style={styles.title}>Dashboard</Text>
         <View style={styles.centerContent}>
           <Text style={styles.errorText}>{error}</Text>
+          <PrimaryButton label="Çıkış Yap" onPress={signOut} />
           <PrimaryButton label="Yeniden Dene" onPress={loadStats} style={{ marginTop: 16 }} />
         </View>
       </View>

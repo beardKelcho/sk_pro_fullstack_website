@@ -1,7 +1,7 @@
 # 📱 SK Production Mobile (Expo + React Native + TypeScript)
 
 ## ✅ Özellikler (MVP Faz-1 Tamamlandı)
-- ✅ Login (email/telefon + şifre)
+- ✅ Giriş (e-posta ve şifre)
 - ✅ 2FA login verify
 - ✅ Refresh token (SecureStore) + otomatik access token yenileme
 - ✅ Dashboard (API metrikleri: ekipman, proje, görev istatistikleri)
@@ -14,7 +14,7 @@
 
 ## 📋 Gereksinimler
 
-- Node.js 18+ ve npm
+- Node.js 22 veya üzeri ve npm. CI ortamı Node.js 24 kullanıyor.
 - Expo CLI: `npm install -g expo-cli` (opsiyonel, `npx expo` da kullanılabilir)
 - iOS için: Xcode (Mac'te)
 - Android için: Android Studio veya fiziksel cihaz
@@ -23,8 +23,14 @@
 
 ```bash
 cd mobile
-npm install
+npm ci --legacy-peer-deps
+npm run type-check
+npm test
 ```
+
+Metro 0.81.5 görsel boyutu için dosya yolu veya Buffer alan bir işlev bekliyor. `compat/metro-image-size` bunu `image-size` 2.3.0 ile sağlar. Metro yükseltildiğinde bu uyumluluğu `test/metro-assets.test.cjs` ile ve her iki platformun Expo paketleriyle kontrol edin. Kurulumu `mobile` dizininde kilit dosyasıyla yapın.
+
+Takvim hafta ve ay geçişleri, çevrimdışı değişiklik kuyruğu, yetkiler ve bildirim hedefleri otomatik testlere dahildir. Bağlantı kesildiğinde açık listedeki görev veya ekipman kaydı görüntülenebilir. Durum değişikliği kuyruğa alındığında uygulama bunu bildirir. Tüm ekranlar için kalıcı çevrimdışı önbellek sağlanmaz.
 
 ## ⚙️ Yapılandırma
 

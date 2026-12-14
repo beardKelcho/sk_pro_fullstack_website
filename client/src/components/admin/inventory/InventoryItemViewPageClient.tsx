@@ -7,7 +7,7 @@ import React, { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import type { InventoryItem, Category } from '@/services/inventoryService';
+import type { InventoryItem, Category, Location } from '@/services/inventoryService';
 import { toast } from 'react-toastify';
 import { ArrowLeft, Edit, QrCode } from 'lucide-react';
 
@@ -34,6 +34,7 @@ function InventoryItemViewContent() {
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
     const [qrItem, setQrItem] = useState<InventoryItem | null>(null);
     const [categories, setCategories] = useState<Category[]>([]);
+    const [locations, setLocations] = useState<Location[]>([]);
     const [categoriesLoading, setCategoriesLoading] = useState(false);
 
     const fetchData = React.useCallback(async () => {
@@ -69,7 +70,10 @@ function InventoryItemViewContent() {
         setCategoriesLoading(true);
         try {
             const inventoryService = await getInventoryService();
-            const categoriesResponse = await inventoryService.getCategories();
+            const [categoriesResponse, locationResponse] = await Promise.all([
+                inventoryService.getCategories(), inventoryService.getLocations(),
+            ]);
+            setLocations(locationResponse.data || []);
             setCategories(categoriesResponse.data || categoriesResponse);
         } catch (error) {
             logger.error(error instanceof Error ? error.message : String(error), { error });
@@ -165,7 +169,7 @@ function InventoryItemViewContent() {
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div>
                                 <label className="text-sm text-gray-500 dark:text-gray-400">Durum</label>
-                                <div className="mt-1">{getStatusBadge(item.status)}</div>
+                                <div className="mt-1">{getStatusBadge(item.status === 'AVAILABLE' && item.quantity === 0 ? 'Stokta yok' : item.status)}</div>
                             </div>
                             <div>
                                 <label className="text-sm text-gray-500 dark:text-gray-400">Kategori</label>
@@ -178,7 +182,7 @@ function InventoryItemViewContent() {
                             <div>
                                 <label className="text-sm text-gray-500 dark:text-gray-400">Konum</label>
                                 <p className="font-medium text-gray-900 dark:text-white mt-1">
-                                    {typeof item.location === 'object' ? item.location.name : (item.location || '-')}
+                                    {item.location && typeof item.location === 'object' ? item.location.name : (item.location || '-')}
                                 </p>
                             </div>
                             <div>
@@ -248,6 +252,8 @@ function InventoryItemViewContent() {
                     onSuccess={fetchData}
                     item={item}
                     categories={categories}
+                    onCategoriesChange={setCategories}
+                    locations={locations}
                 />
             )}
 

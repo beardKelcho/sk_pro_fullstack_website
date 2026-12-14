@@ -8,7 +8,9 @@ import Link from 'next/link';
 import { ProjectStatus } from '@/types/project';
 import logger from '@/utils/logger';
 import { getStoredUserRole } from '@/utils/authStorage';
-import { hasRole, Role } from '@/config/permissionCore';
+import { toast } from 'react-toastify';
+import { usePermission } from '@/hooks/usePermission';
+import { hasRole, Role, Permission } from '@/config/permissionCore';
 
 const VersionHistoryModal = dynamic(() => import('@/components/admin/VersionHistoryModal'), {
   ssr: false,
@@ -150,11 +152,31 @@ function ViewProjectContent() {
   const [userRole, setUserRole] = useState<string>('');
   const canViewBudget = hasRole(userRole, Role.FIRMA_SAHIBI, Role.PROJE_YONETICISI);
 
+  const canEdit = usePermission(Permission.PROJECT_UPDATE);
+  const [note, setNote] = useState('');
+  const [savingNote, setSavingNote] = useState(false);
   const [project, setProject] = useState<Project | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState('overview');
   const [showVersionHistory, setShowVersionHistory] = useState(false);
+
+  const addNote = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!canEdit || !note.trim() || savingNote || !project || project.id !== projectId) return;
+    setSavingNote(true);
+    try {
+      const { updateProject } = await import('@/services/projectService');
+      const saved = await updateProject(projectId, { appendNote: note.trim() });
+      setProject(current => current?.id === projectId ? { ...current, notes: saved.notes } : current);
+      setNote('');
+      toast.success('Not eklendi');
+    } catch {
+      toast.error('Not kaydedilemedi. Tekrar deneyin.');
+    } finally {
+      setSavingNote(false);
+    }
+  };
 
   // Projeyi yükle
   useEffect(() => {
@@ -214,6 +236,7 @@ function ViewProjectContent() {
       }
     };
 
+    setNote('');
     fetchProject();
   }, [projectId]);
 
@@ -304,14 +327,14 @@ function ViewProjectContent() {
             </svg>
             Versiyon Geçmişi
           </button>
-          <Link href={`/admin/projects/edit?id=${project.id}`}>
+          {canEdit && <Link href={`/admin/projects/edit?id=${project.id}`}>
             <button className="px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 rounded-md shadow-sm hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors flex items-center">
               <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
               </svg>
               Düzenle
             </button>
-          </Link>
+          </Link>}
           <Link href="/admin/projects">
             <button className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md shadow-sm transition-colors flex items-center">
               <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
@@ -689,7 +712,7 @@ function ViewProjectContent() {
               </div>
 
               {/* Not Ekleme Formu */}
-              <div className="bg-white dark:bg-gray-800 rounded-lg p-4 overflow-hidden border border-gray-200 dark:border-gray-700">
+              {canEdit && <form onSubmit={addNote} className="bg-white dark:bg-gray-800 rounded-lg p-4 overflow-hidden border border-gray-200 dark:border-gray-700">
                 <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-4">Not Ekle</h3>
                 <div className="space-y-4">
                   <div>
@@ -698,6 +721,10 @@ function ViewProjectContent() {
                     </label>
                     <textarea
                       id="note"
+                      required
+                      disabled={savingNote}
+                      value={note}
+                      onChange={event => setNote(event.target.value)}
                       rows={4}
                       className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white text-sm"
                       placeholder="Proje hakkında not ekleyin..."
@@ -705,14 +732,15 @@ function ViewProjectContent() {
                   </div>
                   <div className="flex justify-end">
                     <button
-                      type="button"
-                      className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-gray-800 transition-colors"
+                      type="submit"
+                      disabled={savingNote || !note.trim()}
+                      className="disabled:opacity-50 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-gray-800 transition-colors"
                     >
-                      Not Ekle
+                      {savingNote ? 'Kaydediliyor…' : 'Not Ekle'}
                     </button>
                   </div>
                 </div>
-              </div>
+              </form>}
             </div>
           </div>
         )}

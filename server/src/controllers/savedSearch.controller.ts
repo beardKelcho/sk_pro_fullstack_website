@@ -152,7 +152,7 @@ export const addToSearchHistory = async (
     await SearchHistory.create({
       userId,
       query,
-      resource: resource as string,
+      resource: resource as 'Client' | 'Equipment' | 'Project' | 'Maintenance' | 'Task' | 'All' | undefined,
       resultCount,
     });
   } catch (error) {

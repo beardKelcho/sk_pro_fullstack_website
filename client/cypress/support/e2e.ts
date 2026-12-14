@@ -21,8 +21,7 @@ import 'cypress-axe';
 // Alternatively you can use CommonJS syntax:
 // require('./commands')
 
-// Ignore all uncaught exceptions (React hydration, Next.js router, etc.)
-Cypress.on('uncaught:exception', () => false);
+// Uncaught application errors fail the test so regressions remain visible.
 
 // Global test configuration
 beforeEach(() => {

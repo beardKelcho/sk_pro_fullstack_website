@@ -1,5 +1,6 @@
 // Frontend için temel yetki tanımlamaları
 export enum Permission {
+  VIEW_AUDIT_LOGS = 'audit:view',
   USER_VIEW = 'user:view',
   USER_CREATE = 'user:create',
   USER_UPDATE = 'user:update',
@@ -30,6 +31,9 @@ export enum Permission {
   FILE_UPLOAD = 'file:upload',
   FILE_DELETE = 'file:delete',
   EMAIL_TEMPLATE_MANAGE = 'email_template:manage',
+  QR_CREATE = 'qr:create',
+  QR_UPDATE = 'qr:update',
+  QR_DELETE = 'qr:delete',
   ANALYTICS_VIEW = 'analytics:view',
 }
 
@@ -43,6 +47,10 @@ export enum Role {
 
 export const rolePermissions: Record<Role, Permission[]> = {
   [Role.ADMIN]: [
+    Permission.QR_CREATE,
+    Permission.QR_UPDATE,
+    Permission.QR_DELETE,
+    Permission.VIEW_AUDIT_LOGS,
     Permission.USER_VIEW,
     Permission.USER_CREATE,
     Permission.USER_UPDATE,
@@ -76,6 +84,10 @@ export const rolePermissions: Record<Role, Permission[]> = {
     Permission.ANALYTICS_VIEW,
   ],
   [Role.FIRMA_SAHIBI]: [
+    Permission.QR_CREATE,
+    Permission.QR_UPDATE,
+    Permission.QR_DELETE,
+    Permission.VIEW_AUDIT_LOGS,
     Permission.USER_VIEW,
     Permission.USER_CREATE,
     Permission.USER_UPDATE,
@@ -129,6 +141,8 @@ export const rolePermissions: Record<Role, Permission[]> = {
     Permission.FILE_UPLOAD,
   ],
   [Role.DEPO_SORUMLUSU]: [
+    Permission.QR_CREATE,
+    Permission.QR_UPDATE,
     Permission.EQUIPMENT_VIEW,
     Permission.EQUIPMENT_CREATE,
     Permission.EQUIPMENT_UPDATE,

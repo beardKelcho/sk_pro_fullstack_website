@@ -48,13 +48,26 @@ export default function ReportsPage() {
     setStatsError(null);
 
     try {
-      const [inventoryResponse, projectResponse] = await Promise.all([
-        inventoryService.getItems({ limit: 1000 }),
-        getAllProjects({ limit: 1000, dateScope: 'all' }),
+      const [items, allProjects] = await Promise.all([
+        (async () => {
+          const rows: InventoryItem[] = [];
+          for (let page = 1; ; page++) {
+            const response = await inventoryService.getItems({ page, limit: 1000 });
+            rows.push(...response.data);
+            if (page >= (response.pagination?.pages || 1)) return rows;
+          }
+        })(),
+        (async () => {
+          const rows: Project[] = [];
+          for (let page = 1; ; page++) {
+            const response = await getAllProjects({ page, limit: 1000, dateScope: 'all' });
+            rows.push(...response.projects);
+            if (page >= (response.totalPages || 1)) return rows;
+          }
+        })(),
       ]);
-
-      setInventoryItems(inventoryResponse.data || []);
-      setProjects(projectResponse.projects || []);
+      setInventoryItems(items);
+      setProjects(allProjects);
       setLastUpdatedAt(new Date().toISOString());
     } catch (error) {
       logger.error('Rapor istatistikleri alınamadı', error);
@@ -116,7 +129,7 @@ export default function ReportsPage() {
   const handleDownloadProjects = async (format: 'excel' | 'pdf') => {
     setDownloadingProjects(true);
     try {
-      await reportService.downloadProjectsReport(format);
+      await reportService.downloadProjectsReport(format, projectScope);
       toast.success(`Projeler raporu ${format.toUpperCase()} olarak indiriliyor.`);
     } catch (error) {
       toast.error('Projeler raporu indirilemedi.');
@@ -207,7 +220,7 @@ export default function ReportsPage() {
           <div className="mb-4 flex items-center justify-between gap-3">
             <div>
               <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Genel Envanter Durumu</h3>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Tum ekipman kayitlarinin guncel durum dagilimi</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Ekipman adetlerinin güncel durum dağılımı</p>
             </div>
           </div>
           <div className="flex h-[300px] w-full items-center justify-center">
@@ -308,7 +321,7 @@ export default function ReportsPage() {
             </div>
             <h3 className="mb-2 text-xl font-bold text-gray-900 dark:text-white">Projeler ve Butce Analizi</h3>
             <p className="text-sm text-gray-600 dark:text-gray-400">
-              Tum tamamlanmis ve devam eden projelerin, butce verileri, baslangic tarihleri ve guncel maliyet ozetleri.
+              Seçili kapsamdaki projelerin müşteri, tarih, durum ve bütçe bilgileri.
             </p>
           </div>
           <div className="flex gap-3 border-t border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-700/50">

@@ -1,238 +1,87 @@
-/**
- * Ana Sayfa (Homepage) Kapsamlı Testleri
- * 
- * Bu test dosyası ana sayfanın tüm kritik özelliklerini test eder:
- * - Hero bölümü
- * - Video arka plan
- * - Carousel animasyonu
- * - Modal işlevselliği
- * - Form gönderimi
- * - Responsive tasarım
- */
-
 import React from 'react';
-import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
-import '@testing-library/jest-dom';
-import Home from '@/app/page';
-import * as siteImageService from '@/services/siteImageService';
-import * as siteContentService from '@/services/siteContentService';
+import { act, render, screen } from '@testing-library/react';
+import Home, { generateMetadata } from '@/app/page';
+import Hero from '@/components/home/Hero';
+import { fallbackContent } from '@/constants/fallbackData';
 
-// Mock services
-jest.mock('@/services/siteImageService');
-jest.mock('@/services/siteContentService');
-jest.mock('next/navigation', () => ({
-  useRouter: () => ({
-    push: jest.fn(),
-    replace: jest.fn(),
-    prefetch: jest.fn(),
-  }),
-  usePathname: () => '/',
-  useSearchParams: () => new URLSearchParams(),
+jest.mock('@/components/home/HomePage', () => ({ __esModule: true, default: () => null }));
+jest.mock('@/app/maintenance/page', () => () => <h1>Bakım</h1>);
+jest.mock('@/utils/logger', () => ({ warn: jest.fn(), error: jest.fn(), info: jest.fn() }));
+jest.mock('framer-motion', () => ({
+  AnimatePresence: ({ children }: React.PropsWithChildren) => children,
+  motion: { div: ({ children }: React.PropsWithChildren) => <div>{children}</div> },
 }));
 
-// Mock next-themes
-jest.mock('next-themes', () => ({
-  useTheme: () => ({
-    theme: 'light',
-    setTheme: jest.fn(),
-  }),
-}));
-
-describe('Ana Sayfa (Homepage) Testleri', () => {
-  const mockImages = [
-    {
-      _id: '1',
-      filename: 'test1.jpg',
-      originalName: 'Test Image 1',
-      path: '/uploads/test1.jpg',
-      url: '/uploads/test1.jpg',
-      category: 'project' as const,
-      order: 1,
-      isActive: true,
-    },
-    {
-      _id: '2',
-      filename: 'test2.jpg',
-      originalName: 'Test Image 2',
-      path: '/uploads/test2.jpg',
-      url: '/uploads/test2.jpg',
-      category: 'project' as const,
-      order: 2,
-      isActive: true,
-    },
-  ];
-
-  const mockHeroContent = {
-    title: 'Test Title',
-    subtitle: 'Test Subtitle',
-    description: 'Test Description',
-    buttonText: 'Test Button',
-    buttonLink: '#contact',
-    rotatingTexts: ['Text 1', 'Text 2', 'Text 3'],
-    selectedVideo: 'test-video.mp4',
-    backgroundImage: 'test-bg.jpg',
-  };
-
-  beforeEach(() => {
-    jest.clearAllMocks();
-    
-    // Mock getAllImages
-    (siteImageService.getAllImages as jest.Mock).mockResolvedValue({
-      success: true,
-      images: mockImages,
-    });
-
-    // Mock getAllContents
-    (siteContentService.getAllContents as jest.Mock).mockResolvedValue({
-      hero: { content: { content: mockHeroContent } },
-      services: { content: { content: [] } },
-      equipment: { content: { content: [] } },
-      about: { content: { content: {} } },
-      contact: { content: { content: {} } },
-    });
+const originalFetch = global.fetch;
+const originalTimeout = AbortSignal.timeout;
+const hero = { title: 'Stüdyo', description: 'Yayın', buttonText: 'Teklif al', buttonLink: '#contact', rotatingTexts: ['Bir', 'İki'] };
+const endpoints = (data: unknown = { hero }, unavailable = '') => {
+  global.fetch = jest.fn().mockImplementation(async (url: string) => {
+    if (unavailable && url.endsWith(unavailable)) throw new Error('offline');
+    const result = url.endsWith('maintenance') ? { isMaintenanceMode: false }
+      : url.endsWith('site-content') ? data : [{ title: url.split('/').pop() }];
+    return { ok: true, json: async () => ({ data: result }) };
   });
-
-  describe('Sayfa Yükleme', () => {
-    it('sayfa başarıyla render edilmeli', async () => {
-      render(<Home />);
-      
-      // Loading skeleton görünmeli
-      await waitFor(() => {
-        expect(screen.queryByText(/yükleniyor/i)).toBeInTheDocument();
-      });
-    });
-
-    it('içerik yüklendikten sonra hero bölümü görünmeli', async () => {
-      render(<Home />);
-      
-      await waitFor(() => {
-        expect(screen.getByText(/test title/i)).toBeInTheDocument();
-      }, { timeout: 3000 });
-    });
-  });
-
-  describe('Hero Bölümü', () => {
-    it('hero başlığı görüntülenmeli', async () => {
-      render(<Home />);
-      
-      await waitFor(() => {
-        expect(screen.getByText(/test title/i)).toBeInTheDocument();
-      });
-    });
-
-    it('rotating texts değişmeli', async () => {
-      render(<Home />);
-      
-      await waitFor(() => {
-        expect(screen.getByText(/text 1/i)).toBeInTheDocument();
-      });
-
-      // 5 saniye sonra text değişmeli
-      await waitFor(() => {
-        expect(screen.getByText(/text 2/i)).toBeInTheDocument();
-      }, { timeout: 6000 });
-    });
-
-    it('CTA butonu görünmeli ve çalışmalı', async () => {
-      render(<Home />);
-      
-      await waitFor(() => {
-        const button = screen.getByText(/test button/i);
-        expect(button).toBeInTheDocument();
-        expect(button.closest('a')).toHaveAttribute('href', '#contact');
-      });
-    });
-  });
-
-  describe('Carousel Animasyonu', () => {
-    it('carousel resimleri render edilmeli', async () => {
-      render(<Home />);
-      
-      await waitFor(() => {
-        const images = screen.getAllByAltText(/test image/i);
-        expect(images.length).toBeGreaterThan(0);
-      }, { timeout: 3000 });
-    });
-
-    it('resme tıklayınca modal açılmalı', async () => {
-      render(<Home />);
-      
-      await waitFor(() => {
-        const images = screen.getAllByAltText(/test image/i);
-        expect(images.length).toBeGreaterThan(0);
-      });
-
-      const firstImage = screen.getAllByAltText(/test image/i)[0];
-      fireEvent.click(firstImage);
-
-      await waitFor(() => {
-        // Modal açılmalı
-        expect(screen.getByRole('dialog') || document.querySelector('.fixed.inset-0')).toBeInTheDocument();
-      });
-    });
-  });
-
-  describe('İletişim Formu', () => {
-    it('iletişim formu render edilmeli', async () => {
-      render(<Home />);
-      
-      await waitFor(() => {
-        const form = screen.getByRole('form') || document.querySelector('form');
-        expect(form).toBeInTheDocument();
-      });
-    });
-
-    it('form validasyonu çalışmalı', async () => {
-      render(<Home />);
-      
-      await waitFor(() => {
-        const submitButton = screen.getByRole('button', { name: /gönder|submit/i });
-        if (submitButton) {
-          fireEvent.click(submitButton);
-          
-          // Hata mesajları görünmeli
-          expect(screen.getByText(/zorunlu|required/i)).toBeInTheDocument();
-        }
-      });
-    });
-  });
-
-  describe('Responsive Tasarım', () => {
-    it('mobil görünümde menü butonu görünmeli', () => {
-      // Mobil viewport
-      global.innerWidth = 375;
-      global.dispatchEvent(new Event('resize'));
-
-      render(<Home />);
-      
-      // Mobil menü butonu kontrolü
-      const menuButton = screen.queryByRole('button', { name: /menu/i });
-      // Menü butonu Header component'inde olabilir
-    });
-  });
-
-  describe('Hata Durumları', () => {
-    it('resimler yüklenemezse hata gösterilmemeli (sessizce devam etmeli)', async () => {
-      (siteImageService.getAllImages as jest.Mock).mockRejectedValue(new Error('Network error'));
-
-      render(<Home />);
-      
-      await waitFor(() => {
-        // Sayfa hata göstermeden render edilmeli
-        expect(screen.queryByText(/hata|error/i)).not.toBeInTheDocument();
-      });
-    });
-
-    it('içerik yüklenemezse fallback içerik gösterilmeli', async () => {
-      (siteContentService.getAllContents as jest.Mock).mockRejectedValue(new Error('Network error'));
-
-      render(<Home />);
-      
-      await waitFor(() => {
-        // Fallback içerik görünmeli
-        expect(screen.getByText(/sk production/i)).toBeInTheDocument();
-      });
-    });
-  });
+};
+beforeEach(() => {
+  AbortSignal.timeout = () => new AbortController().signal;
+  endpoints();
+});
+afterEach(() => {
+  global.fetch = originalFetch;
+  AbortSignal.timeout = originalTimeout;
+  jest.useRealTimers();
 });
 
+async function pageProps() {
+  const page = await Home();
+  return React.Children.toArray(page.props.children).map(child => child as React.ReactElement)[1].props;
+}
+
+it('ana içerik, hizmet ve projeleri birlikte yükler', async () => {
+  const props = await pageProps();
+  expect(props.content.hero).toEqual(hero);
+  expect(props.services).toEqual([{ title: 'services' }]);
+  expect(props.projects).toEqual([{ title: 'showcase-projects' }]);
+  expect(props.fallbackMessage).toBeNull();
+});
+
+it.each([
+  { payload: { hero } },
+  { payload: { hero: { data: hero } } },
+  { payload: [{ section: 'hero', content: hero }] },
+  { payload: [{ section: 'hero', data: hero }] },
+])('CMS başlığını sayfada ve paylaşım önizlemesinde kullanır %#', async ({ payload }) => {
+  endpoints(payload);
+  const { content } = await pageProps();
+  render(<Hero content={content.hero} />);
+  expect(screen.getByRole('heading')).toHaveTextContent(hero.title);
+  expect(screen.getByRole('link', { name: hero.buttonText })).toHaveAttribute('href', hero.buttonLink);
+  expect(await generateMetadata()).toMatchObject({ title: hero.title, openGraph: { description: hero.description } });
+});
+
+it('slogan döner ve liste kısaldığında boş kalmaz', () => {
+  jest.useFakeTimers();
+  const { rerender } = render(<Hero content={hero} />);
+  expect(screen.getByText('Bir')).toBeInTheDocument();
+  act(() => { jest.advanceTimersByTime(3000); });
+  expect(screen.getByText('İki')).toBeInTheDocument();
+  rerender(<Hero content={{ rotatingTexts: ['Yeni'] }} />);
+  expect(screen.getByText('Yeni')).toBeInTheDocument();
+});
+
+it('bakım sırasında içerik isteklerini durdurur', async () => {
+  global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ data: { isMaintenanceMode: true } }) });
+  render(await Home());
+  expect(screen.getByText('Bakım')).toBeInTheDocument();
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+});
+
+it.each(['site-content', 'services', 'showcase-projects', 'maintenance'])('%s hatası diğer verileri kaybettirmez', async endpoint => {
+  endpoints({ hero }, endpoint);
+  const props = await pageProps();
+  expect(props.content.hero).toEqual(endpoint === 'site-content' ? fallbackContent.hero : hero);
+  expect(props.services).toHaveLength(endpoint === 'services' ? 0 : 1);
+  expect(props.projects).toHaveLength(endpoint === 'showcase-projects' ? 0 : 1);
+  expect(props.fallbackMessage).toBeTruthy();
+});

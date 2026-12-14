@@ -19,9 +19,9 @@ describe('Takvim Yönetimi', () => {
     it('takvim sayfası açılmalı', () => {
       cy.contains('Filtreler').should('be.visible');
       cy.contains('Renk Kodları').scrollIntoView().should('be.visible');
-      cy.contains('button', 'Ay').should('exist');
-      cy.contains('button', 'Hafta').should('exist');
-      cy.contains('button', 'Gün').should('exist');
+      cy.contains('button', /^Ay$/).should('exist');
+      cy.contains('button', /^Hafta$/).should('exist');
+      cy.contains('button', /^Gün$/).should('exist');
     });
 
     it('eventler görüntülenebilmeli', () => {
@@ -35,20 +35,20 @@ describe('Takvim Yönetimi', () => {
     });
 
     it('ay görünümü çalışmalı', () => {
-      cy.contains('button', 'Ay').click({ force: true });
-      cy.contains('button', 'Ay').should('have.class', 'text-white');
+      cy.contains('button', /^Ay$/).click({ force: true });
+      cy.contains('button', /^Ay$/).should('have.class', 'text-white');
       cy.contains('Pzt').should('be.visible');
     });
 
     it('hafta görünümü çalışmalı', () => {
-      cy.contains('button', 'Hafta').click({ force: true });
-      cy.contains('button', 'Hafta').should('have.class', 'text-white');
+      cy.contains('button', /^Hafta$/).click({ force: true });
+      cy.contains('button', /^Hafta$/).should('have.class', 'text-white');
       cy.contains(/Pzt|Sal|Çar|Per|Cum|Cmt|Paz/).should('exist');
     });
 
     it('gün görünümü çalışmalı', () => {
-      cy.contains('button', 'Gün').click({ force: true });
-      cy.contains('button', 'Gün').should('have.class', 'text-white');
+      cy.contains('button', /^Gün$/).click({ force: true });
+      cy.contains('button', /^Gün$/).should('have.class', 'text-white');
       cy.contains('Renk Kodları').should('be.visible');
     });
   });
@@ -91,7 +91,7 @@ describe('Takvim Yönetimi', () => {
       cy.contains('button', 'iCal İçe Aktar').click({ force: true });
       cy.contains('h2', 'iCal Dosyası İçe Aktar', { timeout: 10000 }).should('be.visible');
       cy.get('input[type="file"]').should('be.visible');
-      cy.contains('button', 'İptal').click({ force: true });
+      cy.contains('button', /^İptal$/).click({ force: true });
       cy.contains('h2', 'iCal Dosyası İçe Aktar').should('not.exist');
     });
   });

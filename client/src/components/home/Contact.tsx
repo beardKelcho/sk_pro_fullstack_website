@@ -84,6 +84,7 @@ const Contact = ({ content }: ContactProps) => {
                                             {content.socialLinks.instagram && (
                                                 <a
                                                     href={content.socialLinks.instagram}
+                                                    aria-label="Instagram (yeni sekmede açılır)"
                                                     target="_blank"
                                                     rel="noopener noreferrer"
                                                     className="w-10 h-10 rounded-lg bg-[#0066CC]/20 flex items-center justify-center hover:bg-[#0066CC]/40 transition-colors"
@@ -94,6 +95,7 @@ const Contact = ({ content }: ContactProps) => {
                                             {content.socialLinks.linkedin && (
                                                 <a
                                                     href={content.socialLinks.linkedin}
+                                                    aria-label="LinkedIn (yeni sekmede açılır)"
                                                     target="_blank"
                                                     rel="noopener noreferrer"
                                                     className="w-10 h-10 rounded-lg bg-[#0066CC]/20 flex items-center justify-center hover:bg-[#0066CC]/40 transition-colors"
@@ -110,6 +112,7 @@ const Contact = ({ content }: ContactProps) => {
                             {content.mapUrl && (
                                 <div className="bg-white/5 backdrop-blur-md rounded-2xl overflow-hidden border border-white/10 h-[300px]">
                                     <iframe
+                                        title="İletişim adresi haritası"
                                         src={content.mapUrl}
                                         width="100%"
                                         height="100%"

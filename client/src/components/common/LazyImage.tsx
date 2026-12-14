@@ -42,7 +42,11 @@ interface LazyImageProps {
  * - Responsive image sizes
  * - Error handling
  */
-export default function LazyImage({
+export default function LazyImage(props: LazyImageProps) {
+  return <ImageWithState key={props.src} {...props} />;
+}
+
+function ImageWithState({
   src,
   alt,
   className = '',
@@ -95,6 +99,7 @@ export default function LazyImage({
           alt={alt}
           fill
           priority={priority}
+          loading={priority ? undefined : "lazy"}
           quality={quality}
           sizes={sizes}
           className={`
@@ -120,6 +125,7 @@ export default function LazyImage({
         width={width}
         height={height}
         priority={priority}
+        loading={priority ? undefined : "lazy"}
         quality={quality}
         sizes={sizes}
         className={`

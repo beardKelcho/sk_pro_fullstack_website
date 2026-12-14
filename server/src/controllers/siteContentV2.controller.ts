@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { SiteContent } from '../models/SiteContent';
+import { SiteContent, ISiteContent } from '../models/SiteContent';
 import { AppError } from '../middleware/errorHandler';
 import mongoose from 'mongoose';
 
@@ -32,7 +32,7 @@ export const getPublicContentBySection = async (req: Request, res: Response) => 
     try {
         const { section } = req.params;
 
-        const content = await SiteContent.findOne({ section, isActive: true }).select('-__v');
+        const content = await SiteContent.findOne({ section: section as ISiteContent['section'], isActive: true }).select('-__v');
 
         if (!content) {
             return res.json({
@@ -95,7 +95,7 @@ export const upsertContent = async (req: Request, res: Response) => {
                 updatedBy: userId,
             },
             {
-                new: true,
+                returnDocument: 'after',
                 upsert: true,
                 runValidators: true,
             }
@@ -120,7 +120,7 @@ export const toggleSectionStatus = async (req: Request, res: Response) => {
         const { section } = req.params;
         const userId = req.user?.id;
 
-        const content = await SiteContent.findOne({ section });
+        const content = await SiteContent.findOne({ section: section as ISiteContent['section'] });
 
         if (!content) {
             throw new AppError('Section not found', 404);
@@ -148,7 +148,7 @@ export const deleteContent = async (req: Request, res: Response) => {
     try {
         const { section } = req.params;
 
-        const content = await SiteContent.findOneAndDelete({ section });
+        const content = await SiteContent.findOneAndDelete({ section: section as ISiteContent['section'] });
 
         if (!content) {
             throw new AppError('Section not found', 404);

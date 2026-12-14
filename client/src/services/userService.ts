@@ -15,6 +15,13 @@ export interface User {
   createdAt?: string;
   updatedAt?: string;
   phone?: string;
+  department?: string;
+  bio?: string;
+  skills?: string[];
+  emergencyContact?: string;
+  city?: string;
+  district?: string;
+  address?: string;
 }
 
 export const getAllUsers = async (params?: {

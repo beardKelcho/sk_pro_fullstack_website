@@ -93,7 +93,7 @@ export const filterProjectsByScope = (
 export const buildInventoryStatusStats = (items: InventoryItem[]) => {
   const counts = items.reduce<Record<string, number>>((acc, item) => {
     const key = item.status || 'AVAILABLE';
-    acc[key] = (acc[key] || 0) + 1;
+    acc[key] = (acc[key] || 0) + item.quantity;
     return acc;
   }, {});
 
@@ -123,8 +123,8 @@ export const buildReportSummaryCards = (
   scopedProjects: Project[],
   scope: ReportProjectScope
 ): ReportSummaryCard[] => {
-  const availableCount = inventoryItems.filter((item) => item.status === 'AVAILABLE').length;
-  const maintenanceCount = inventoryItems.filter((item) => item.status === 'MAINTENANCE').length;
+  const availableCount = inventoryItems.reduce((sum, item) => sum + (item.status === 'AVAILABLE' ? item.quantity : 0), 0);
+  const maintenanceCount = inventoryItems.reduce((sum, item) => sum + (item.status === 'MAINTENANCE' ? item.quantity : 0), 0);
   const completedProjects = scopedProjects.filter((project) => project.status === 'COMPLETED').length;
   const totalBudget = scopedProjects.reduce((sum, project) => sum + (project.budget || 0), 0);
 
@@ -137,9 +137,9 @@ export const buildReportSummaryCards = (
     },
     {
       key: 'inventory-available',
-      label: 'Musait Ekipman',
+      label: 'Müsait Ekipman Adedi',
       value: `${availableCount}`,
-      description: maintenanceCount > 0 ? `${maintenanceCount} kayit su an bakimda` : 'Bakim bekleyen ekipman yok',
+      description: maintenanceCount > 0 ? `${maintenanceCount} adet bakımda` : 'Bakımda ekipman yok',
     },
     {
       key: 'projects-scoped',

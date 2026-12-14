@@ -3,10 +3,11 @@
   "version": "22.1.4",
   "private": true,
   "scripts": {
-    "audit:ci": "npm run audit:root && npm run audit:client && npm run audit:server",
+    "audit:ci": "npm run audit:root && npm run audit:client && npm run audit:server && npm run audit:mobile",
     "audit:root": "npm audit --audit-level=high --omit=dev",
     "audit:client": "cd client && npm audit --audit-level=high --omit=dev",
     "audit:server": "cd server && npm audit --audit-level=high --omit=dev",
+    "audit:mobile": "cd mobile && npm audit --audit-level=high --omit=dev",
     "test:all": "npm run test:frontend && npm run test:backend && npm run test:e2e",
     "test:all:ci": "npm run test:frontend:ci && npm run test:backend:ci && npm run test:e2e",
     "test:frontend": "cd client && npm run test:ci",

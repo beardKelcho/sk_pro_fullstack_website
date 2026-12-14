@@ -1,7 +1,7 @@
 import express from 'express';
 import { getClients, createClient, getClientById, updateClient, deleteClient } from '../controllers/client.controller';
-import { Role } from "../config/permissions";
-import { authenticate as protect, authorize } from '../middleware/auth.middleware';
+import { Permission } from "../config/permissions";
+import { authenticate as protect, requirePermission } from '../middleware/auth.middleware';
 
 const router = express.Router();
 
@@ -9,11 +9,11 @@ router.use(protect);
 
 router.route('/')
   .get(getClients)
-  .post(authorize(Role.PROJE_YONETICISI), createClient);
+  .post(requirePermission(Permission.CLIENT_CREATE), createClient);
 
 router.route('/:id')
   .get(getClientById)
-  .put(authorize(Role.PROJE_YONETICISI), updateClient)
-  .delete(authorize(Role.PROJE_YONETICISI), deleteClient);
+  .put(requirePermission(Permission.CLIENT_UPDATE), updateClient)
+  .delete(requirePermission(Permission.CLIENT_DELETE), deleteClient);
 
 export default router;

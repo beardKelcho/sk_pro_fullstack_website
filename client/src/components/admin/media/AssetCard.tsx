@@ -7,7 +7,7 @@ interface AssetCardProps {
     asset: any;
     isSelected?: boolean;
     onToggleSelect: (id: string) => void;
-    onDelete: (id: string) => void;
+    onDelete?: (id: string) => void;
     selectionMode?: boolean;
 }
 
@@ -18,7 +18,7 @@ const AssetCard: React.FC<AssetCardProps> = ({
     onDelete,
     selectionMode = false
 }) => {
-    const imageUrl = getImageUrl(asset.id || asset._id);
+    const imageUrl = getImageUrl({ image: asset });
     const isVideo = asset.filename?.toLowerCase().match(/\.(mp4|webm|mov|avi)$/) || asset.category === 'video';
 
     return (
@@ -28,6 +28,7 @@ const AssetCard: React.FC<AssetCardProps> = ({
                     ? 'border-blue-600 ring-4 ring-blue-100 dark:ring-blue-900/30'
                     : 'border-transparent hover:border-gray-200 dark:hover:border-gray-700'
                 } bg-white dark:bg-gray-800 shadow-sm hover:shadow-md`}
+            data-media-id={asset.id || asset._id}
             onClick={() => onToggleSelect(asset.id || asset._id)}
         >
             {/* Thumbnail */}
@@ -70,13 +71,13 @@ const AssetCard: React.FC<AssetCardProps> = ({
                     >
                         <ExternalLink size={16} />
                     </button>
-                    <button
+                    {onDelete && <button
                         onClick={() => onDelete(asset.id || asset._id)}
                         className="p-2 bg-red-100/90 rounded-lg hover:bg-red-200 text-red-600 transition"
                         title="Sil"
                     >
                         <Trash2 size={16} />
-                    </button>
+                    </button>}
                 </div>
             </div>
         </div>

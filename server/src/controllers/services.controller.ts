@@ -125,7 +125,7 @@ export const updateService = async (req: Request, res: Response) => {
                 order,
                 isActive,
             },
-            { new: true, runValidators: true }
+            { returnDocument: 'after', runValidators: true }
         );
 
         if (!service) {
@@ -192,7 +192,7 @@ export const reorderServices = async (req: Request, res: Response) => {
         // Prepare bulk write operations
         const bulkOps = items.map((item: { _id: string; order: number }) => ({
             updateOne: {
-                filter: { _id: (item as Record<string, unknown>)._id },
+                filter: { _id: item._id },
                 update: { $set: { order: item.order } },
             },
         }));

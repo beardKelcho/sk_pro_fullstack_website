@@ -1,5 +1,8 @@
 'use client';
 
+import QRCodeListClient from './QRCodeListClient';
+import { hasPermission, Permission } from '@/config/permissionCore';
+import { getStoredUserPermissions, getStoredUserRole } from '@/utils/authStorage';
 import LazyImage from '@/components/common/LazyImage';
 
 import { useEffect, useState } from 'react';
@@ -15,9 +18,13 @@ const QRCodeDetailModals = dynamic(() => import('@/components/admin/qr-codes/QRC
 
 export default function QRCodeDetailClient() {
   const searchParams = useSearchParams();
+  const id = searchParams.get('id');
+  return id ? <Detail key={id} qrCodeId={id} /> : <QRCodeListClient />;
+}
+
+function Detail({ qrCodeId }: { qrCodeId: string }) {
   const router = useRouter();
-  const id = searchParams.get('id') as string;
-  const qrCodeId = id as string;
+  const can = (permission: Permission) => hasPermission(getStoredUserRole(), permission, getStoredUserPermissions());
 
   const { data, isLoading, error } = useQRCode(qrCodeId);
   const updateMutation = useUpdateQRCode();
@@ -69,7 +76,7 @@ export default function QRCodeDetailClient() {
   if (error || !data) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div className="text-red-500">QR kod yüklenirken bir hata oluştu</div>
+        <div className="text-red-500">QR kod yüklenirken bir hata oluştu. <Link href="/admin/qr-codes">Listeye dön</Link></div>
       </div>
     );
   }
@@ -140,18 +147,18 @@ export default function QRCodeDetailClient() {
           >
             {regenerateMutation.isPending || qrImageLoading ? 'Yükleniyor...' : 'QR Görseli'}
           </button>
-          <button
+          {can(Permission.QR_UPDATE) && <button
             onClick={handleEdit}
             className="px-4 py-2 bg-[#0066CC] dark:bg-primary-light text-white rounded hover:bg-[#0055AA] dark:hover:bg-primary"
           >
             Düzenle
-          </button>
-          <button
+          </button>}
+          {can(Permission.QR_DELETE) && <button
             onClick={() => setShowDeleteModal(true)}
             className="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700"
           >
             Sil
-          </button>
+          </button>}
         </div>
       </div>
 

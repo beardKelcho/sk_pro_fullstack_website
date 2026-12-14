@@ -1,8 +1,29 @@
 import ExcelJS from 'exceljs';
-import jsPDF from 'jspdf';
-import 'jspdf-autotable';
+import { createReportDocument } from '../utils/reportDocument';
+import { autoTable } from 'jspdf-autotable';
 import { Project, Equipment } from '../models';
-// Removed unused logger
+import { InventoryRelations, withDisplayLocation } from '../utils/inventoryLocation';
+
+export interface ProjectPeriod {
+    scope: 'active' | 'upcoming' | 'past';
+    start: Date;
+    end: Date;
+}
+
+function projectFilter(period?: ProjectPeriod) {
+    if (!period) return {};
+    const { scope, start, end } = period;
+    if (scope === 'upcoming') return { startDate: { $gt: end } };
+    if (scope === 'past') return { endDate: { $lt: start } };
+    return { startDate: { $lte: end }, $or: [{ endDate: null }, { endDate: { $gte: start } }] };
+}
+
+async function inventoryRows() {
+    const items = await Equipment.find().populate('category')
+        .populate<Pick<InventoryRelations, 'location'>>('location', 'name')
+        .populate<Pick<InventoryRelations, 'currentProject'>>('currentProject', 'name location').lean();
+    return items.map(withDisplayLocation);
+}
 
 export class ReportService {
 
@@ -11,7 +32,7 @@ export class ReportService {
     // ============================================
 
     public async generateInventoryExcel(): Promise<Buffer> {
-        const items = await Equipment.find().lean();
+        const items = await inventoryRows();
 
         const workbook = new ExcelJS.Workbook();
         const worksheet = workbook.addWorksheet('Envanter Durumu');
@@ -24,6 +45,8 @@ export class ReportService {
             { header: 'Durum', key: 'status', width: 15 },
             { header: 'Stok Miktarı', key: 'quantity', width: 15 },
             { header: 'Seri No', key: 'serialNumber', width: 20 },
+            { header: 'Konum', key: 'location', width: 24 },
+            { header: 'Proje', key: 'project', width: 24 },
         ];
 
         // Başlık stili
@@ -48,21 +71,23 @@ export class ReportService {
                 status: item.status,
                 quantity: item.quantity,
                 serialNumber: item.serialNumber || '-',
+                location: item.location?.name || '-',
+                project: item.currentProject?.name || '-',
             });
         });
 
         return await workbook.xlsx.writeBuffer() as unknown as Buffer;
     }
 
-    public async generateProjectsExcel(): Promise<Buffer> {
-        const projects = (await Project.find().populate('customer').lean()) as unknown as Array<{
+    public async generateProjectsExcel(period?: ProjectPeriod): Promise<Buffer> {
+        const projects = (await Project.find(projectFilter(period)).populate('client').lean()) as unknown as Array<{
             name: string;
             startDate?: Date | string;
             endDate?: Date | string;
             status: string;
             budget?: number;
             budgetCurrency?: string;
-            customer?: {
+            client?: {
                 name?: string;
                 companyName?: string;
             };
@@ -85,8 +110,8 @@ export class ReportService {
 
         projects.forEach(project => {
             let customerName = '-';
-            if (project.customer) {
-                const customer = project.customer;
+            if (project.client) {
+                const customer = project.client;
                 customerName = customer.name || customer.companyName || '-';
             }
 
@@ -108,9 +133,9 @@ export class ReportService {
     // ============================================
 
     public async generateInventoryPDF(): Promise<Buffer> {
-        const items = await Equipment.find().lean();
+        const items = await inventoryRows();
 
-        const doc = new jsPDF();
+        const doc = createReportDocument();
         doc.text('Envanter Durumu Raporu', 14, 15);
         doc.setFontSize(10);
         doc.text(`Tarih: ${new Date().toLocaleDateString('tr-TR')}`, 14, 22);
@@ -130,45 +155,47 @@ export class ReportService {
                 `${item.brand || ''} ${item.model || ''}`.trim(),
                 categoryName,
                 item.status,
+                item.location?.name || '-',
+                item.currentProject?.name || '-',
                 item.trackingType === 'SERIALIZED' ? item.serialNumber || '-' : `${item.quantity} Adet`
             ];
         });
 
-        (doc as unknown as { autoTable: (options: Record<string, unknown>) => void }).autoTable({
+        autoTable(doc, {
             startY: 30,
-            head: [['Ekipman Adı', 'Marka/Model', 'Kategori', 'Durum', 'Stok/Seri No']],
+            head: [['Ekipman Adı', 'Marka/Model', 'Kategori', 'Durum', 'Konum', 'Proje', 'Stok/Seri No']],
             body: tableData,
             theme: 'grid',
-            styles: { fontSize: 8 },
+            styles: { font: 'NotoSans', fontSize: 8 },
             headStyles: { fillColor: [41, 128, 185] }
         });
 
         return Buffer.from(doc.output('arraybuffer')) as unknown as Buffer;
     }
 
-    public async generateProjectsPDF(): Promise<Buffer> {
-        const projects = (await Project.find().populate('customer').lean()) as unknown as Array<{
+    public async generateProjectsPDF(period?: ProjectPeriod): Promise<Buffer> {
+        const projects = (await Project.find(projectFilter(period)).populate('client').lean()) as unknown as Array<{
             name: string;
             startDate?: Date | string;
             endDate?: Date | string;
             status: string;
             budget?: number;
             budgetCurrency?: string;
-            customer?: {
+            client?: {
                 name?: string;
                 companyName?: string;
             };
         }>;
 
-        const doc = new jsPDF();
+        const doc = createReportDocument();
         doc.text('Projeler & Maliyetler Raporu', 14, 15);
         doc.setFontSize(10);
         doc.text(`Tarih: ${new Date().toLocaleDateString('tr-TR')}`, 14, 22);
 
         const tableData = projects.map(project => {
             let customerName = '-';
-            if (project.customer) {
-                const customer = project.customer;
+            if (project.client) {
+                const customer = project.client;
                 customerName = customer.name || customer.companyName || '-';
             }
 
@@ -181,12 +208,12 @@ export class ReportService {
             ];
         });
 
-        (doc as unknown as { autoTable: (options: Record<string, unknown>) => void }).autoTable({
+        autoTable(doc, {
             startY: 30,
             head: [['Proje Adı', 'Müşteri', 'Başlangıç', 'Durum', 'Bütçe']],
             body: tableData,
             theme: 'grid',
-            styles: { fontSize: 8 },
+            styles: { font: 'NotoSans', fontSize: 8 },
             headStyles: { fillColor: [39, 174, 96] }
         });
 

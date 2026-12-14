@@ -118,7 +118,7 @@ describe('API Error Handler', () => {
 
       const message = getUserFriendlyMessage(error);
 
-      expect(message).toContain('oturumunuz sona ermiş');
+      expect(message).toContain('Oturumunuz sona ermiş');
     });
 
     it('should return 403 error message', () => {
@@ -185,7 +185,7 @@ describe('API Error Handler', () => {
 
       const message = getUserFriendlyMessage(error);
 
-      expect(message).toContain('çok fazla istek');
+      expect(message).toContain('Çok fazla istek');
     });
 
     it('should return 500 error message', () => {

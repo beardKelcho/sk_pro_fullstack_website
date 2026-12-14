@@ -77,7 +77,7 @@ export default function SessionsPage() {
   const [terminatingId, setTerminatingId] = useState<string | null>(null);
 
   const sessions = data?.sessions || [];
-  const currentSessionId = typeof window !== 'undefined' ? localStorage.getItem('sessionId') : null;
+  const currentSessionId = data?.currentSessionId;
 
   const handleTerminateSession = async (sessionId: string) => {
     if (!confirm('Bu oturumu sonlandırmak istediğinizden emin misiniz?')) {

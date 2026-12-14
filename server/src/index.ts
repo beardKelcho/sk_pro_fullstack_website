@@ -26,7 +26,9 @@ import path from 'path';
 import { initMongooseQueryMonitor } from './utils/monitoring/dbQueryMonitor';
 import { detectSlowQueries } from './utils/queryOptimizer';
 import { getAllowedClientOrigins, getPrimaryClientOrigin } from './config/clientOrigins';
-// Removed unused legacyFileHandler
+import { getStorageType } from './config/storage';
+import { authenticate, requirePermission } from './middleware/auth.middleware';
+import { Permission } from './config/permissions';
 
 import { setupExpressErrorHandler } from '@sentry/node';
 import { initSentry } from './config/sentry';
@@ -68,7 +70,7 @@ const corsOptions: cors.CorsOptions = {
     return callback(new Error(`CORS politikası: ${origin} kaynağına izin verilmiyor`));
   },
   credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'x-vercel-skip-toolbar'],
   maxAge: 86400,
 };
@@ -139,15 +141,20 @@ app.use(csrfOriginCheck(corsAllowedOrigins, [VERCEL_ORIGIN_REGEX]));
 // API versioning (header/accept tabanlı; default v1)
 app.use('/api', apiVersioning);
 
-// Uploads klasörünü static olarak serve et - Optimized
-// Uploads klasörünü static olarak serve et - STRICT MOD: Kapalı (Legacy destek için yorum satırı)
-/* 
-const uploadsDir = path.join(process.cwd(), 'uploads');
-if (fs.existsSync(uploadsDir)) {
-  app.use('/uploads', express.static(uploadsDir)); 
+// Yerel dosyaları yalnızca dosya listesini görme yetkisi olan oturumlar açabilir.
+if (getStorageType() === 'local') {
+  app.use('/uploads', authenticate, requirePermission(Permission.FILE_VIEW),
+    express.static(path.join(process.cwd(), 'uploads'), {
+      index: false, redirect: false,
+      setHeaders(res, filename) {
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.setHeader('Content-Security-Policy', "default-src 'none'; object-src 'self'; frame-ancestors 'none'");
+        if (!/\.(?:pdf|png|jpe?g|webp|gif|mp4|webm|mov|avi)$/i.test(filename)) {
+          res.setHeader('Content-Disposition', 'attachment');
+        }
+      },
+    }));
 }
-*/
-logger.info('Strict Cloudinary Mode Active: Local static file serving is DISABLED.');
 
 // Swagger API Dokümantasyonu
 setupSwagger(app);

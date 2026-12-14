@@ -11,6 +11,8 @@ export interface OfflineRequest {
   data?: any;
   timestamp: number;
   retries: number;
+  userId?: string;
+  lastError?: string;
 }
 
 export interface OfflineData {
@@ -25,7 +27,7 @@ export interface OfflineData {
 export const isOnline = async (): Promise<boolean> => {
   try {
     const state = await NetInfo.fetch();
-    return state.isConnected ?? false;
+    return state.isConnected === true && state.isInternetReachable !== false;
   } catch (error) {
     console.error('Network durumu kontrol hatası:', error);
     return false;
@@ -37,65 +39,50 @@ export const isOnline = async (): Promise<boolean> => {
  */
 export const addNetworkListener = (callback: (isConnected: boolean) => void) => {
   return NetInfo.addEventListener((state) => {
-    callback(state.isConnected ?? false);
+    callback(state.isConnected === true && state.isInternetReachable !== false);
   });
 };
 
-/**
- * Offline request'i queue'ya ekle
- */
-export const addToQueue = async (request: Omit<OfflineRequest, 'id' | 'timestamp' | 'retries'>): Promise<void> => {
-  try {
-    const queue = await getQueue();
-    const newRequest: OfflineRequest = {
-      ...request,
-      id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-      timestamp: Date.now(),
-      retries: 0,
-    };
-    queue.push(newRequest);
-    await AsyncStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(queue));
-  } catch (error) {
-    console.error('Offline queue ekleme hatası:', error);
-  }
-};
+let ownerId: string | null = null;
+let queueWrite: Promise<unknown> = Promise.resolve();
+let syncInFlight: Promise<void> | null = null;
+let transport: ((request: OfflineRequest) => Promise<unknown>) | null = null;
+export const setOfflineOwner = (userId: string | null) => { ownerId = userId; };
+export const setOfflineTransport = (send: (request: OfflineRequest) => Promise<unknown>) => { transport = send; };
 
-/**
- * Offline queue'yu getir
- */
+// Only absolute-state updates exposed by the mobile UI can be safely replayed.
+// Authentication, credentials and non-idempotent actions must never enter this queue.
+export const canQueueRequest = (method: string, url: string) =>
+  method.toUpperCase() === 'PUT' && /^\/(tasks|inventory\/items)\/[a-f0-9]{24}$/i.test(url);
+
 export const getQueue = async (): Promise<OfflineRequest[]> => {
-  try {
-    const data = await AsyncStorage.getItem(OFFLINE_QUEUE_KEY);
-    return data ? JSON.parse(data) : [];
-  } catch (error) {
-    console.error('Offline queue getirme hatası:', error);
-    return [];
-  }
+  const raw = await AsyncStorage.getItem(OFFLINE_QUEUE_KEY);
+  const queue = raw ? JSON.parse(raw) : [];
+  if (!Array.isArray(queue)) throw new Error('Çevrimdışı kayıtlar okunamadı');
+  return queue;
 };
 
-/**
- * Queue'dan request sil
- */
-export const removeFromQueue = async (requestId: string): Promise<void> => {
-  try {
+const changeQueue = (change: (queue: OfflineRequest[]) => OfflineRequest[]) => {
+  const next = queueWrite.then(async () => {
     const queue = await getQueue();
-    const filtered = queue.filter((req) => req.id !== requestId);
-    await AsyncStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(filtered));
-  } catch (error) {
-    console.error('Offline queue silme hatası:', error);
-  }
+    await AsyncStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(change(queue)));
+  });
+  queueWrite = next.catch(() => undefined);
+  return next;
 };
 
-/**
- * Queue'yu temizle
- */
-export const clearQueue = async (): Promise<void> => {
-  try {
-    await AsyncStorage.removeItem(OFFLINE_QUEUE_KEY);
-  } catch (error) {
-    console.error('Offline queue temizleme hatası:', error);
-  }
+export const addToQueue = async (request: Pick<OfflineRequest, 'method' | 'url' | 'data'>): Promise<void> => {
+  if (!ownerId || !canQueueRequest(request.method, request.url)) throw new Error('Bu işlem için internet bağlantısı gerekiyor');
+  const entry: OfflineRequest = {
+    ...request, userId: ownerId, id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    timestamp: Date.now(), retries: 0,
+  };
+  await changeQueue(queue => [...queue, entry]);
 };
+
+export const removeFromQueue = (requestId: string): Promise<void> =>
+  changeQueue(queue => queue.filter(request => request.id !== requestId));
+export const clearQueue = (): Promise<void> => changeQueue(() => []);
 
 /**
  * Offline data kaydet
@@ -153,42 +140,28 @@ export const removeOfflineData = async (key: string): Promise<void> => {
   }
 };
 
-/**
- * Queue'daki request'leri sync et (online olduğunda çağrılır)
- */
-export const syncQueue = async (): Promise<void> => {
-  const online = await isOnline();
-  if (!online) {
-    console.log('Offline mode: Queue sync atlandı');
-    return;
-  }
-
-  const queue = await getQueue();
-  if (queue.length === 0) {
-    return;
-  }
-
-  console.log(`Queue sync başlatılıyor: ${queue.length} request`);
-
-  // Queue'daki request'leri sırayla işle
-  // Not: Bu basit bir implementasyon, gerçek uygulamada daha gelişmiş bir sync mekanizması gerekebilir
-  for (const request of queue) {
-    try {
-      // HTTP client ile request'i tekrar gönder
-      // Bu kısım http.ts'deki axios instance'ı kullanarak yapılabilir
-      // Şimdilik sadece log
-      console.log(`Request sync ediliyor: ${request.method} ${request.url}`);
-      
-      // Başarılı olursa queue'dan sil
-      await removeFromQueue(request.id);
-    } catch (error) {
-      console.error(`Request sync hatası: ${request.id}`, error);
-      // Retry sayısını artır
-      request.retries += 1;
-      // Max retry sayısına ulaştıysa queue'dan sil
-      if (request.retries >= 3) {
+/** Replay in order; retain failures and records belonging to other accounts. */
+export const syncQueue = (): Promise<void> => {
+  if (syncInFlight) return syncInFlight;
+  syncInFlight = (async () => {
+    const userId = ownerId;
+    if (!userId || !transport || !await isOnline()) return;
+    await queueWrite;
+    for (const request of await getQueue()) {
+      if (ownerId !== userId) break;
+      if (request.userId !== userId || !canQueueRequest(request.method, request.url)) continue;
+      try {
+        await transport(request);
         await removeFromQueue(request.id);
+      } catch (error) {
+        await changeQueue(queue => queue.map(entry => entry.id === request.id ? {
+          ...entry, retries: entry.retries + 1,
+          lastError: error instanceof Error ? error.message : 'Gönderim başarısız',
+        } : entry));
+        // Preserve ordering; a later update must not overtake a failed earlier one.
+        break;
       }
     }
-  }
+  })().finally(() => { syncInFlight = null; });
+  return syncInFlight;
 };

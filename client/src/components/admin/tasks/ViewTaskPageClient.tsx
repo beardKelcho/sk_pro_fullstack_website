@@ -81,19 +81,20 @@ function ViewTaskContent() {
           id: taskData._id || taskData.id || '',
           title: taskData.title,
           description: taskData.description || '',
+          notes: taskData.notes || '',
           priority: (taskData.priority === 'LOW' ? 'Düşük' :
                    taskData.priority === 'MEDIUM' ? 'Orta' :
                    taskData.priority === 'HIGH' ? 'Yüksek' : 'Acil') as 'Düşük' | 'Orta' | 'Yüksek' | 'Acil',
           status: (taskData.status === 'TODO' ? 'Atandı' :
                  taskData.status === 'IN_PROGRESS' ? 'Devam Ediyor' :
                  taskData.status === 'COMPLETED' ? 'Tamamlandı' : 'İptal Edildi') as 'Atandı' | 'Devam Ediyor' | 'Tamamlandı' | 'İptal Edildi',
-          dueDate: taskData.dueDate || '',
-          assignedTo: typeof taskData.assignedTo === 'object' ? taskData.assignedTo._id || taskData.assignedTo.id || '' : taskData.assignedTo || '',
-          assignedToName: typeof taskData.assignedTo === 'object' ? taskData.assignedTo.name || '' : '',
-          assignedToRole: typeof taskData.assignedTo === 'object' ? taskData.assignedTo.role || '' : '',
-          relatedProject: typeof taskData.project === 'object' ? taskData.project._id || taskData.project.id || '' : taskData.project || '',
-          relatedProjectName: typeof taskData.project === 'object' ? taskData.project.name || '' : '',
-          relatedProjectStatus: typeof taskData.project === 'object' ? taskData.project.status || '' : '',
+          dueDate: taskData.dueDate?.slice(0, 10) || '',
+          assignedTo: taskData.assignedTo && typeof taskData.assignedTo === 'object' ? taskData.assignedTo._id || taskData.assignedTo.id || '' : taskData.assignedTo || '',
+          assignedToName: taskData.assignedTo && typeof taskData.assignedTo === 'object' ? taskData.assignedTo.name || '' : '',
+          assignedToRole: taskData.assignedTo && typeof taskData.assignedTo === 'object' ? taskData.assignedTo.role || '' : '',
+          relatedProject: taskData.project && typeof taskData.project === 'object' ? taskData.project._id || taskData.project.id || '' : taskData.project || '',
+          relatedProjectName: taskData.project && typeof taskData.project === 'object' ? taskData.project.name || '' : '',
+          relatedProjectStatus: taskData.project && typeof taskData.project === 'object' ? taskData.project.status || '' : '',
           createdAt: taskData.createdAt || new Date().toISOString(),
           updatedAt: taskData.updatedAt || new Date().toISOString()
         };
@@ -113,6 +114,7 @@ function ViewTaskContent() {
   
   // Tarihi formatlama
   const formatDate = (dateString: string) => {
+    if (!dateString) return 'Belirtilmedi';
     const options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long', year: 'numeric' };
     return new Date(dateString).toLocaleDateString('tr-TR', options);
   };
@@ -130,7 +132,7 @@ function ViewTaskContent() {
   
   // Son teslim tarihine göre durum belirleme
   const getDueDateStatus = (dueDate: string, status: string): string => {
-    if (status === 'Tamamlandı' || status === 'İptal Edildi') return '';
+    if (!dueDate || status === 'Tamamlandı' || status === 'İptal Edildi') return '';
     
     const daysRemaining = calculateDaysRemaining(dueDate);
     
@@ -289,7 +291,7 @@ function ViewTaskContent() {
                       <h4 className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-1">Son Tarih</h4>
                       <p className={`text-gray-800 dark:text-white ${dueDateClass}`}>
                         {formatDate(task.dueDate)}
-                        {task.status !== 'Tamamlandı' && task.status !== 'İptal Edildi' && (
+                        {task.dueDate && task.status !== 'Tamamlandı' && task.status !== 'İptal Edildi' && (
                           <span className="text-sm ml-2">
                             {daysRemaining < 0 ? (
                               <span className="text-red-600 dark:text-red-400">{Math.abs(daysRemaining)} gün gecikmiş</span>

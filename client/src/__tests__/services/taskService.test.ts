@@ -3,9 +3,9 @@
  */
 
 import { getAllTasks, getTaskById, createTask, updateTask, deleteTask, useTasks, useTaskById } from '@/services/taskService';
-import axios from 'axios';
+import axios from '@/services/api/axios';
 
-jest.mock('axios');
+jest.mock('@/services/api/axios', () => ({ __esModule: true, default: { get: jest.fn(), post: jest.fn(), put: jest.fn(), patch: jest.fn(), delete: jest.fn() } }));
 const mockedAxios = axios as jest.Mocked<typeof axios>;
 
 describe('Task Service', () => {
@@ -39,7 +39,7 @@ describe('Task Service', () => {
       const result = await getAllTasks();
 
       expect(result).toEqual(mockResponse.data);
-      expect(mockedAxios.get).toHaveBeenCalledWith('/api/tasks', expect.any(Object));
+      expect(mockedAxios.get).toHaveBeenCalledWith('/tasks', expect.any(Object));
     });
 
     it('should fetch tasks with filters', async () => {
@@ -62,7 +62,7 @@ describe('Task Service', () => {
 
       expect(result).toEqual(mockResponse.data);
       expect(mockedAxios.get).toHaveBeenCalledWith(
-        '/api/tasks',
+        '/tasks',
         expect.objectContaining({
           params: expect.objectContaining({
             status: 'TODO',
@@ -86,7 +86,7 @@ describe('Task Service', () => {
       const mockResponse = {
         data: {
           success: true,
-          data: mockTask,
+          task: mockTask,
         },
       };
 
@@ -95,7 +95,7 @@ describe('Task Service', () => {
       const result = await getTaskById('1');
 
       expect(result).toEqual(mockTask);
-      expect(mockedAxios.get).toHaveBeenCalledWith('/api/tasks/1');
+      expect(mockedAxios.get).toHaveBeenCalledWith('/tasks/1');
     });
 
     it('should handle errors', async () => {
@@ -118,7 +118,7 @@ describe('Task Service', () => {
       const mockResponse = {
         data: {
           success: true,
-          data: { ...newTask, _id: '2' },
+          task: { ...newTask, _id: '2' },
         },
       };
 
@@ -126,8 +126,8 @@ describe('Task Service', () => {
 
       const result = await createTask(newTask);
 
-      expect(result).toEqual(mockResponse.data.data);
-      expect(mockedAxios.post).toHaveBeenCalledWith('/api/tasks', newTask);
+      expect(result).toEqual(mockResponse.data.task);
+      expect(mockedAxios.post).toHaveBeenCalledWith('/tasks', newTask);
     });
 
     it('should handle errors', async () => {
@@ -147,7 +147,7 @@ describe('Task Service', () => {
       const mockResponse = {
         data: {
           success: true,
-          data: updatedTask,
+          task: updatedTask,
         },
       };
 
@@ -156,7 +156,7 @@ describe('Task Service', () => {
       const result = await updateTask('1', { title: 'Updated Task' });
 
       expect(result).toEqual(updatedTask);
-      expect(mockedAxios.put).toHaveBeenCalledWith('/api/tasks/1', { title: 'Updated Task' });
+      expect(mockedAxios.put).toHaveBeenCalledWith('/tasks/1', { title: 'Updated Task' });
     });
 
     it('should handle errors', async () => {
@@ -179,7 +179,7 @@ describe('Task Service', () => {
 
       await deleteTask('1');
 
-      expect(mockedAxios.delete).toHaveBeenCalledWith('/api/tasks/1');
+      expect(mockedAxios.delete).toHaveBeenCalledWith('/tasks/1');
     });
 
     it('should handle errors', async () => {

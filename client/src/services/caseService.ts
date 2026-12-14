@@ -27,6 +27,15 @@ export const createCase = async (caseData: {
     return response.data.case;
 };
 
+export const updateCase = async (id: string, data: Parameters<typeof createCase>[0]): Promise<Case> => {
+    const response = await axiosInstance.put('/cases/' + id, data);
+    return response.data.case;
+};
+
+export const deleteCase = async (id: string): Promise<void> => {
+    await axiosInstance.delete('/cases/' + id);
+};
+
 export const getCases = async (): Promise<Case[]> => {
     const response = await axiosInstance.get('/cases');
     return response.data.cases;

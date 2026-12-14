@@ -9,7 +9,10 @@ export class ProjectController {
   // Tüm projeleri listele
   async getAllProjects(req: Request, res: Response): Promise<void> {
     try {
-      const { page, limit, sort, search, status, client, dateScope } = req.query;
+      const { page, limit, sort, search, status, client, dateScope, teamMember } = req.query;
+      if (teamMember !== undefined && (typeof teamMember !== 'string' || !mongoose.isValidObjectId(teamMember))) {
+        throw new AppError('Geçersiz ekip üyesi', 400);
+      }
 
       const result: PaginatedProjects = await projectService.listProjects(
         parseInt(page as string, 10) || 1,
@@ -18,7 +21,8 @@ export class ProjectController {
         search as string,
         status as string,
         client as string,
-        dateScope as 'upcoming' | 'past' | 'all' | undefined
+        dateScope as 'upcoming' | 'past' | 'all' | undefined,
+        teamMember as string | undefined
       );
 
       res.status(200).json({
@@ -57,8 +61,6 @@ export class ProjectController {
 
   // Yeni proje oluştur
   async createProject(req: Request, res: Response): Promise<void> {
-    const session = await mongoose.startSession();
-    session.startTransaction();
     try {
       const projectData = req.body;
       const userId = (req as { user?: { _id?: string } }).user?._id;
@@ -67,12 +69,10 @@ export class ProjectController {
       const project = await projectService.createProject({
         ...projectData,
         createdBy: userId
-      }, session);
+      });
 
-      await session.commitTransaction();
       res.status(201).json({ success: true, project });
     } catch (error: unknown) {
-      await session.abortTransaction();
       logger.error('Proje oluşturma hatası:', error);
       // Check if error is validation error or app error
       const appError = error instanceof AppError ? error : new AppError('Sunucu hatası');
@@ -80,15 +80,11 @@ export class ProjectController {
         success: false,
         message: appError.message
       });
-    } finally {
-      session.endSession();
     }
   }
 
   // Proje güncelle
   async updateProject(req: Request, res: Response): Promise<void> {
-    const session = await mongoose.startSession();
-    session.startTransaction();
     try {
       const { id } = req.params;
 
@@ -104,20 +100,16 @@ export class ProjectController {
       const project = await projectService.updateProject(id, {
         ...updateData,
         userId
-      }, session);
+      });
 
-      await session.commitTransaction();
       res.status(200).json({ success: true, project });
     } catch (error: unknown) {
-      await session.abortTransaction();
       logger.error('Proje güncelleme hatası:', error);
       const appError = error instanceof AppError ? error : new AppError('Sunucu hatası');
       res.status(appError.statusCode || 500).json({
         success: false,
         message: appError.message
       });
-    } finally {
-      session.endSession();
     }
   }
 
@@ -125,7 +117,7 @@ export class ProjectController {
   async deleteProject(req: Request, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      await projectService.deleteProject(id);
+      await projectService.deleteProject(id, req.user?.id);
       res.status(200).json({ success: true, message: 'Proje başarıyla silindi' });
     } catch (error: unknown) {
       logger.error('Proje silme hatası:', error);

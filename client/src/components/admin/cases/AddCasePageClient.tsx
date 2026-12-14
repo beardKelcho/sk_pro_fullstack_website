@@ -1,11 +1,12 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import { createCase } from '@/services/caseService';
-import { getAllProjects } from '@/services/projectService';
+import type { InventoryItem } from '@/services/inventoryService';
+import { createCase, updateCase, getCaseById } from '@/services/caseService';
+import { getOpenProjects, type Project } from '@/services/projectService';
 import { toast } from 'react-toastify';
 import logger from '@/utils/logger';
 
@@ -13,7 +14,7 @@ const EquipmentSelector = dynamic(() => import('@/components/admin/projects/Equi
     ssr: false,
     loading: () => (
         <div className="rounded-lg border border-dashed border-gray-300 bg-gray-50 p-6 text-sm text-gray-500 dark:border-gray-700 dark:bg-gray-900/50 dark:text-gray-400">
-            Ekipman secici yukleniyor...
+            Ekipman seçici yükleniyor…
         </div>
     ),
 });
@@ -21,27 +22,50 @@ const EquipmentSelector = dynamic(() => import('@/components/admin/projects/Equi
 export default function AddCase() {
     const router = useRouter();
     const [loading, setLoading] = useState(false);
-    const [projects, setProjects] = useState<any[]>([]);
+    const [projects, setProjects] = useState<Project[]>([]);
+    const editId = useSearchParams().get('id');
+    const [ready, setReady] = useState(!editId);
+    const [equipmentById, setEquipmentById] = useState<Record<string, InventoryItem>>({});
 
     const [formData, setFormData] = useState({
         name: '',
         description: '',
         project: '',
         equipment: [] as string[],
-        equipmentQuantities: {} as Record<string, number>
+        equipmentQuantities: {} as Record<string, number | ''>
     });
 
     const [errors, setErrors] = useState<Record<string, string>>({});
 
     useEffect(() => {
-        // Projeleri yükle
-        getAllProjects().then(data => {
-            setProjects(data.projects || []);
-        }).catch(error => {
+        getOpenProjects().then(setProjects).catch(error => {
             logger.error('Projeler yüklenirken hata:', error);
             toast.error('Projeler yüklenirken bir hata oluştu');
         });
     }, []);
+
+    useEffect(() => {
+        if (!editId) return;
+        let active = true;
+        setReady(false);
+        getCaseById(editId).then(box => {
+            if (!active) return;
+            if (box.status !== 'PENDING') throw new Error('İşlenmiş kasa');
+            const available = box.items.filter(item => item.equipment?._id);
+            if (available.length !== box.items.length) toast.warning('Silinmiş ekipmanları yeniden seçin.');
+            setFormData({
+                name: box.name, description: box.description || '', project: box.project?._id || '',
+                equipment: available.map(item => item.equipment._id),
+                equipmentQuantities: Object.fromEntries(available.map(item => [item.equipment._id, item.quantity])),
+            });
+            setReady(true);
+        }).catch(() => {
+            if (!active) return;
+            toast.error('Bekleyen kasa yüklenemedi');
+            router.replace('/admin/cases/');
+        });
+        return () => { active = false; };
+    }, [editId, router]);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
         const { name, value } = e.target;
@@ -50,21 +74,15 @@ export default function AddCase() {
     };
 
     const handleEquipmentChange = (selectedIds: string[]) => {
-        setFormData(prev => ({ ...prev, equipment: selectedIds }));
-
-        // Set default quantity 1 for newly added items
-        const newQuantities = { ...formData.equipmentQuantities };
-        selectedIds.forEach(id => {
-            if (!newQuantities[id]) {
-                newQuantities[id] = 1;
-            }
-        });
-
-        setFormData(prev => ({ ...prev, equipmentQuantities: newQuantities }));
+        setFormData(prev => ({
+            ...prev,
+            equipment: selectedIds,
+            equipmentQuantities: Object.fromEntries(selectedIds.map(id => [id, prev.equipmentQuantities[id] ?? 1]))
+        }));
         if (errors.equipment) setErrors(prev => ({ ...prev, equipment: '' }));
     };
 
-    const handleQuantityChange = (equipmentId: string, quantity: number) => {
+    const handleQuantityChange = (equipmentId: string, quantity: number | '') => {
         setFormData(prev => ({
             ...prev,
             equipmentQuantities: {
@@ -86,27 +104,28 @@ export default function AddCase() {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!validateForm()) return;
+        if (!ready || loading || !validateForm()) return;
 
         setLoading(true);
         try {
             const items = formData.equipment.map(eqId => ({
                 equipment: eqId,
-                quantity: formData.equipmentQuantities[eqId] || 1
+                quantity: Number(formData.equipmentQuantities[eqId])
             }));
 
-            await createCase({
+            const payload = {
                 name: formData.name.trim(),
                 description: formData.description.trim() || undefined,
                 project: formData.project || undefined,
                 items
-            });
-
-            toast.success('Kasa başarıyla oluşturuldu!');
+            };
+            if (editId) await updateCase(editId, payload);
+            else await createCase(payload);
+            toast.success(editId ? 'Kasa güncellendi' : 'Kasa başarıyla oluşturuldu!');
             router.push('/admin/cases');
         } catch (error: any) {
-            logger.error('Kasa oluşturma hatası:', error);
-            const msg = error.response?.data?.message || 'Kasa oluşturulurken bir hata oluştu';
+            logger.error('Kasa kaydetme hatası:', error);
+            const msg = error.response?.data?.message || 'Kasa kaydedilirken bir hata oluştu';
             toast.error(msg);
             setErrors({ submit: msg });
         } finally {
@@ -114,13 +133,15 @@ export default function AddCase() {
         }
     };
 
+    if (!ready) return <p>Kasa yükleniyor…</p>;
+
     return (
         <div className="p-6">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
                 <div>
-                    <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Yeni Kasa Ekle</h1>
+                    <h1 className="text-2xl font-bold text-gray-900 dark:text-white">{editId ? 'Kasayı Düzenle' : 'Yeni Kasa Ekle'}</h1>
                     <p className="text-gray-600 dark:text-gray-400 mt-1">
-                        Projeye atanmak üzere hazır ekipman kasası oluşturun.
+                        Stok, kasa QR kodu okutulup onaylandığında depodan düşer.
                     </p>
                 </div>
             </div>
@@ -195,6 +216,7 @@ export default function AddCase() {
                             <div className="p-4 border border-gray-200 dark:border-gray-700 rounded-lg bg-gray-50 dark:bg-gray-900/50 mb-4">
                                 <EquipmentSelector
                                     selectedEquipment={formData.equipment}
+                                    onItemsChange={setEquipmentById}
                                     onSelectionChange={handleEquipmentChange}
                                 />
                             </div>
@@ -209,21 +231,28 @@ export default function AddCase() {
                                     <ul className="divide-y divide-gray-200 dark:divide-gray-700 p-2">
                                         {formData.equipment.map(eqId => (
                                             <li key={eqId} className="flex items-center justify-between p-2 hover:bg-gray-50 dark:hover:bg-gray-800 rounded">
-                                                <span className="text-sm text-gray-700 dark:text-gray-300 truncate w-2/3">Ekipman ID: {eqId}</span>
+                                                <span className="text-sm text-gray-700 dark:text-gray-300 truncate w-2/3">
+                                                    {equipmentById[eqId]?.name || 'Yükleniyor…'}
+                                                    {equipmentById[eqId]?.serialNumber && ' · ' + equipmentById[eqId].serialNumber}
+                                                    {equipmentById[eqId]?.quantity != null && ' · Stok: ' + equipmentById[eqId].quantity}
+                                                </span>
                                                 <div className="flex items-center w-1/3 justify-end">
                                                     <label className="text-xs text-gray-500 mr-2">Adet:</label>
                                                     <input
                                                         type="number"
                                                         min="1"
-                                                        value={formData.equipmentQuantities[eqId] || 1}
-                                                        onChange={(e) => handleQuantityChange(eqId, parseInt(e.target.value) || 1)}
+                                                        required step="1"
+                                                        aria-label={(equipmentById[eqId]?.name || 'Ekipman') + ' adedi'}
+                                                        max={equipmentById[eqId]?.quantity}
+                                                        readOnly={equipmentById[eqId]?.trackingType === 'SERIALIZED'}
+                                                        value={formData.equipmentQuantities[eqId] ?? 1}
+                                                        onChange={(e) => handleQuantityChange(eqId, e.target.value === '' ? '' : e.target.valueAsNumber)}
                                                         className="w-20 px-2 py-1 text-sm border border-gray-300 rounded focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:border-gray-600 text-gray-900 dark:text-white"
                                                     />
                                                 </div>
                                             </li>
                                         ))}
                                     </ul>
-                                    <p className="text-xs text-gray-500 py-2 px-4 italic">Not: Gerçekte &apos;Ekipman ID&apos; yerine ekipman ismi getirilmesi için EquipmentSelector&apos;dan detaylı veri dönmesi sağlanabilir. Bu örnekte ID gösterilmektedir.</p>
                                 </div>
                             )}
                         </div>
@@ -245,7 +274,7 @@ export default function AddCase() {
                         disabled={loading}
                         className={`px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md shadow-sm text-sm transition-colors flex items-center ${loading ? 'opacity-50' : ''}`}
                     >
-                        {loading ? 'Oluşturuluyor...' : 'Kasa Oluştur'}
+                        {loading ? 'Kaydediliyor…' : editId ? 'Kaydet' : 'Kasa Oluştur'}
                     </button>
                 </div>
             </form>

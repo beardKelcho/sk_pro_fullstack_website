@@ -100,7 +100,7 @@ export type UnknownObject = Record<string, unknown> | unknown[] | null | undefin
 /**
  * Mongoose Filter Type (generic)
  */
-export type MongooseFilter<T> = import('mongoose').FilterQuery<T>;
+export type MongooseFilter<T> = import('mongoose').QueryFilter<T>;
 
 /**
  * Mongoose Sort Options Type

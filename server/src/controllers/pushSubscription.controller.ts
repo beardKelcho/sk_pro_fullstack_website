@@ -17,9 +17,9 @@ export const subscribe = async (req: Request, res: Response) => {
       });
     }
 
-    const { endpoint, keys, userAgent } = req.body;
+    const { endpoint, keys, userAgent, type = 'web' } = req.body;
 
-    if (!endpoint || !keys || !keys.p256dh || !keys.auth) {
+    if (typeof endpoint !== 'string' || !['web', 'expo'].includes(type) || (type === 'expo' ? !/^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]+\]$/.test(endpoint) : !endpoint.startsWith('https://') || !keys?.p256dh || !keys?.auth)) {
       return res.status(400).json({
         success: false,
         message: 'Endpoint ve keys gereklidir',
@@ -32,7 +32,8 @@ export const subscribe = async (req: Request, res: Response) => {
     if (existingSubscription) {
       // Mevcut subscription'ı güncelle
       existingSubscription.userId = new mongoose.Types.ObjectId(userId);
-      existingSubscription.keys = keys;
+      existingSubscription.type = type;
+      existingSubscription.set('keys', type === 'web' ? keys : undefined);
       if (userAgent) {
         existingSubscription.userAgent = userAgent;
       }
@@ -51,7 +52,8 @@ export const subscribe = async (req: Request, res: Response) => {
     const subscription = await PushSubscription.create({
       userId: new mongoose.Types.ObjectId(userId),
       endpoint,
-      keys,
+      type,
+      keys: type === 'web' ? keys : undefined,
       userAgent: userAgent || req.headers['user-agent'],
     });
 

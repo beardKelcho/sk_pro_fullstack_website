@@ -296,7 +296,7 @@ const bootstrapPublicContent = async () => {
       await SiteContent.findOneAndUpdate(
         { section: section.section },
         section,
-        { upsert: true, new: true }
+        { upsert: true, returnDocument: 'after' }
       );
       // eslint-disable-next-line no-console
       console.log(`Upserted section: ${section.section}`);
@@ -321,12 +321,12 @@ const bootstrapPublicContent = async () => {
         value: { isMaintenanceMode: false },
         description: 'Site genel bakım modu ayarı',
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
     // eslint-disable-next-line no-console
     console.log('Ensured maintenance mode is disabled');
 
-    await Contact.findOneAndUpdate({}, defaultLegacyContact, { upsert: true, new: true });
+    await Contact.findOneAndUpdate({}, defaultLegacyContact, { upsert: true, returnDocument: 'after' });
     // eslint-disable-next-line no-console
     console.log('Upserted legacy CMS contact');
 
@@ -336,7 +336,7 @@ const bootstrapPublicContent = async () => {
       // eslint-disable-next-line no-console
       console.log('Created legacy CMS about');
     } else if (!about.imageUrl) {
-      await About.findByIdAndUpdate(about._id, defaultLegacyAbout, { new: true });
+      await About.findByIdAndUpdate(about._id, defaultLegacyAbout, { returnDocument: 'after' });
       // eslint-disable-next-line no-console
       console.log('Updated legacy CMS about');
     }

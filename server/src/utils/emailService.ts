@@ -1,6 +1,6 @@
 import nodemailer from 'nodemailer';
 import logger from './logger';
-import { renderEmailTemplate } from './emailTemplateRenderer';
+import { escapeHtml, renderEmailTemplate } from './emailTemplateRenderer';
 import { buildClientUrl } from '../config/clientOrigins';
 
 const formatDateTr = (d?: Date) => (d ? new Date(d).toLocaleDateString('tr-TR') : '');
@@ -26,7 +26,8 @@ export const sendEmail = async (
   to: string | string[],
   subject: string,
   html: string,
-  text?: string
+  text?: string,
+  attachments?: Array<{ filename: string; content: Buffer; contentType?: string }>
 ): Promise<boolean> => {
   try {
     // SMTP ayarları yoksa email gönderme
@@ -43,9 +44,14 @@ export const sendEmail = async (
       subject,
       text: text || html.replace(/<[^>]*>/g, ''), // HTML'den text çıkar
       html,
+      attachments,
     };
 
     const info = await transporter.sendMail(mailOptions);
+    if (info.rejected?.length || !info.accepted?.length) {
+      logger.warn('SMTP tüm alıcıları kabul etmedi', { rejected: info.rejected?.length || 0 });
+      return false;
+    }
     logger.info(`Email gönderildi: ${info.messageId}`);
     return true;
   } catch (error) {
@@ -242,7 +248,7 @@ export const sendUserInviteEmail = async (
   userName: string,
   inviterName: string,
   role: string,
-  temporaryPassword?: string
+  setupUrl: string
 ): Promise<boolean> => {
   const roleLabels: { [key: string]: string } = {
     'ADMIN': 'Yönetici',
@@ -252,10 +258,7 @@ export const sendUserInviteEmail = async (
     'TEKNISYEN': 'Teknisyen'
   };
 
-  const temporaryPasswordHtml = temporaryPassword
-    ? `<p><strong>Geçici Şifre:</strong> ${temporaryPassword}</p>
-       <p style="color: #d32f2f; font-size: 12px;">⚠️ İlk girişte şifrenizi değiştirmeniz önerilir.</p>`
-    : '';
+  const setupHtml = `<p><a href="${escapeHtml(setupUrl)}">Şifrenizi belirleyin</a>. Bağlantı 30 dakika boyunca bir kez kullanılabilir. Süre dolarsa giriş ekranındaki şifre yenileme seçeneğini kullanın.</p>`;
 
   const adminLoginUrl = buildClientUrl('/admin/login', 'Kullanıcı davet bağlantısı');
 
@@ -264,7 +267,8 @@ export const sendUserInviteEmail = async (
     userName,
     inviterName,
     roleLabel: roleLabels[role] || role,
-    temporaryPasswordHtml,
+    setupHtml,
+    temporaryPasswordHtml: setupHtml, // Existing database templates use this placeholder.
     adminLoginUrl,
   };
 
@@ -279,15 +283,15 @@ export const sendUserInviteEmail = async (
     `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
         <h2 style="color: #0066CC;">SK Production'a Hoş Geldiniz!</h2>
-        <p>Merhaba ${userName},</p>
-        <p><strong>${inviterName}</strong> sizi SK Production sistemine <strong>${roleLabels[role] || role}</strong> rolü ile ekledi.</p>
+        <p>Merhaba ${escapeHtml(userName)},</p>
+        <p><strong>${escapeHtml(inviterName)}</strong> sizi SK Production sistemine <strong>${escapeHtml(roleLabels[role] || role)}</strong> rolü ile ekledi.</p>
         <div style="background-color: #f5f5f5; padding: 15px; border-radius: 5px; margin: 20px 0;">
-          <p><strong>Email:</strong> ${userEmail}</p>
-          ${temporaryPasswordHtml}
+          <p><strong>Email:</strong> ${escapeHtml(userEmail)}</p>
+          ${setupHtml}
         </div>
         <p>Admin paneline giriş yapmak için:</p>
         <p style="text-align: center; margin: 20px 0;">
-          <a href="${adminLoginUrl}" 
+          <a href="${escapeHtml(adminLoginUrl)}"
              style="background-color: #0066CC; color: white; padding: 12px 24px; text-decoration: none; border-radius: 5px; display: inline-block;">
             Giriş Yap
           </a>

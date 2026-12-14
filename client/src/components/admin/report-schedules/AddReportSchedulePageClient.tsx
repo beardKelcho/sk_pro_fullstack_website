@@ -83,6 +83,8 @@ export default function AddReportSchedulePage() {
           </label>
           <input
             type="text"
+            aria-label="Zamanlama adı"
+            name="name"
             value={formData.name}
             onChange={(e) => setFormData({ ...formData, name: e.target.value })}
             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-[#0066CC] focus:border-[#0066CC] dark:bg-gray-700 dark:text-white"
@@ -97,6 +99,8 @@ export default function AddReportSchedulePage() {
             Rapor Tipi <span className="text-red-500">*</span>
           </label>
           <select
+            aria-label="Rapor tipi"
+            name="reportType"
             value={formData.reportType}
             onChange={(e) => setFormData({ ...formData, reportType: e.target.value as ReportSchedule['reportType'] })}
             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-[#0066CC] focus:border-[#0066CC] dark:bg-gray-700 dark:text-white"
@@ -117,6 +121,8 @@ export default function AddReportSchedulePage() {
             Zamanlama Tipi <span className="text-red-500">*</span>
           </label>
           <select
+            aria-label="Zamanlama tipi"
+            name="type"
             value={formData.type}
             onChange={(e) => {
               const type = e.target.value as 'WEEKLY' | 'MONTHLY' | 'CUSTOM';
@@ -126,6 +132,9 @@ export default function AddReportSchedulePage() {
                 schedule: {
                   ...formData.schedule!,
                   frequency: type,
+                  dayOfWeek: formData.schedule?.dayOfWeek ?? 1,
+                  dayOfMonth: formData.schedule?.dayOfMonth ?? 1,
+                  time: formData.schedule?.time || '09:00',
                 },
               });
             }}
@@ -146,7 +155,7 @@ export default function AddReportSchedulePage() {
                 Haftanın Günü <span className="text-red-500">*</span>
               </label>
               <select
-                value={formData.schedule?.dayOfWeek || 1}
+                value={formData.schedule?.dayOfWeek ?? 1}
                 onChange={(e) => setFormData({
                   ...formData,
                   schedule: { ...formData.schedule!, dayOfWeek: parseInt(e.target.value) },
@@ -296,6 +305,8 @@ export default function AddReportSchedulePage() {
             Format <span className="text-red-500">*</span>
           </label>
           <select
+            aria-label="Dosya formatı"
+            name="format"
             value={formData.format}
             onChange={(e) => setFormData({ ...formData, format: e.target.value as ReportSchedule['format'] })}
             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-[#0066CC] focus:border-[#0066CC] dark:bg-gray-700 dark:text-white"

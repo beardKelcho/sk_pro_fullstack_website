@@ -1,16 +1,15 @@
 import axios from 'axios';
 import Constants from 'expo-constants';
 import { tokenStorage } from '../auth/tokenStorage';
-import { isOnline, addToQueue } from '../services/offlineService';
+import { isOnline, addToQueue, setOfflineTransport, canQueueRequest } from '../services/offlineService';
 
 const apiUrlFromExtra =
-  (Constants.expoConfig?.extra as any)?.apiUrl ||
-  (Constants.manifest2 as any)?.extra?.expoClient?.extra?.apiUrl;
+  Constants.expoConfig?.extra?.apiUrl ||
+  (Constants.manifest2 as { extra?: { expoClient?: { extra?: { apiUrl?: unknown } } } } | null)?.extra?.expoClient?.extra?.apiUrl;
 
-const API_BASE_URL =
-  (process.env.EXPO_PUBLIC_API_URL as string | undefined) ||
-  (typeof apiUrlFromExtra === 'string' ? apiUrlFromExtra : undefined) ||
-  'http://localhost:5001/api';
+export const API_BASE_URL = [process.env.EXPO_PUBLIC_API_URL, apiUrlFromExtra]
+  .find((url): url is string => typeof url === 'string' && /^https?:\/\/[^\s]+$/i.test(url.trim()))
+  ?.trim().replace(/\/+$/, '') || 'http://localhost:5001/api';
 
 export const http = axios.create({
   baseURL: API_BASE_URL,
@@ -20,6 +19,11 @@ export const http = axios.create({
     'x-client': 'mobile'
   }
 });
+
+declare module 'axios' { interface AxiosRequestConfig { offlineReplay?: boolean } }
+setOfflineTransport(request => http.request({
+  method: request.method, url: request.url, data: request.data, offlineReplay: true,
+}));
 
 let isRefreshing = false;
 let refreshWaiters: Array<(token: string | null) => void> = [];
@@ -37,18 +41,22 @@ http.interceptors.request.use(async (config) => {
   }
 
   // Offline mode kontrolü (GET request'ler hariç, sadece mutation'lar queue'ya eklenir)
-  const isMutation = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(config.method?.toUpperCase() || '');
+  const method = config.method?.toUpperCase();
+  const isMutation = method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE';
   if (isMutation) {
     const online = await isOnline();
     if (!online) {
+      if (config.offlineReplay || !canQueueRequest(config.method || '', config.url || '')) {
+        throw new Error('Bu işlem için internet bağlantısı gerekiyor');
+      }
       // Offline mode: Request'i queue'ya ekle
       await addToQueue({
-        method: (config.method?.toUpperCase() || 'GET') as any,
+        method,
         url: config.url || '',
         data: config.data,
       });
       // Request'i iptal et (offline olduğu için göndermiyoruz)
-      return Promise.reject(new Error('OFFLINE_MODE'));
+      return Promise.reject(Object.assign(new Error('İşlem cihazda kaydedildi. Bağlantı geldiğinde gönderilecek.'), { code: 'OFFLINE_QUEUED' }));
     }
   }
 
@@ -61,7 +69,7 @@ http.interceptors.response.use(
     const original = error?.config;
     const status = error?.response?.status;
 
-    if (!original || status !== 401 || original._retry) {
+    if (!original || status !== 401 || original._retry || ['/auth/login', '/two-factor/verify-login'].includes(original.url)) {
       return Promise.reject(error);
     }
 
@@ -97,6 +105,10 @@ http.interceptors.response.use(
         return Promise.reject(error);
       }
 
+      if (await tokenStorage.getRefreshToken() !== refreshToken) {
+        notifyRefreshWaiters(null);
+        return Promise.reject(error);
+      }
       await tokenStorage.setAccessToken(newAccessToken);
       if (newRefreshToken) {
         await tokenStorage.setTokens({ accessToken: newAccessToken, refreshToken: newRefreshToken });

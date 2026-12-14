@@ -1,11 +1,13 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { toast } from 'react-toastify';
 import ImportModal from '@/components/admin/ImportModal';
 
 export default function ImportPage() {
   const [importModalOpen, setImportModalOpen] = useState(false);
+  const [type, setType] = useState<'projects' | 'inventory'>('projects');
 
   return (
     <div className="space-y-6">
@@ -25,6 +27,13 @@ export default function ImportPage() {
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
             CSV, Excel veya JSON formatındaki dosyaları yükleyerek verilerinizi sisteme aktarabilirsiniz.
           </p>
+          <div className="mt-4">
+            <label htmlFor="import-type" className="mr-3">Veri türü</label>
+            <select id="import-type" value={type} onChange={event => setType(event.target.value as 'projects' | 'inventory')} className="rounded border p-2 dark:bg-gray-700">
+              <option value="projects">Projeler</option>
+              <option value="inventory">Envanter</option>
+            </select>
+          </div>
           <button
             onClick={() => setImportModalOpen(true)}
             className="mt-4 inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-[#0066CC] dark:bg-primary-light hover:bg-[#0055AA] dark:hover:bg-primary focus:outline-none"
@@ -37,15 +46,17 @@ export default function ImportPage() {
         </div>
       </div>
 
+      <Link href="/admin/calendar/" className="text-blue-600 dark:text-blue-400 underline">iCal takvim dosyalarını Takvim ekranından içe aktarın</Link>
       <ImportModal
         isOpen={importModalOpen}
-        type="projects"
+        key={type}
+        type={type}
         onClose={() => setImportModalOpen(false)}
         onSuccess={() => {
           toast.success('Veri başarıyla içe aktarıldı');
           setImportModalOpen(false);
         }}
-        title="Proje İçe Aktar"
+        title={type === 'projects' ? 'Proje İçe Aktar' : 'Envanter İçe Aktar'}
       />
     </div>
   );

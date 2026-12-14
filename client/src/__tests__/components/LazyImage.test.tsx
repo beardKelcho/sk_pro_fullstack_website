@@ -7,25 +7,6 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import LazyImage from '@/components/common/LazyImage';
 
-// Mock IntersectionObserver
-const mockObserve = jest.fn();
-const mockUnobserve = jest.fn();
-const mockDisconnect = jest.fn();
-
-const mockIntersectionObserver = jest.fn((callback) => {
-  // Hemen görünür olarak işaretle
-  setTimeout(() => {
-    callback([{ isIntersecting: true }], { disconnect: mockDisconnect });
-  }, 0);
-  return {
-    observe: mockObserve,
-    unobserve: mockUnobserve,
-    disconnect: mockDisconnect,
-  };
-});
-
-window.IntersectionObserver = mockIntersectionObserver as any;
-
 describe('LazyImage Component Testleri', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -56,8 +37,16 @@ describe('LazyImage Component Testleri', () => {
       />
     );
 
-    // IntersectionObserver observe edilmeli
-    expect(mockIntersectionObserver).toHaveBeenCalled();
+    expect(screen.getByAltText('Test image')).toHaveAttribute('loading', 'lazy');
+  });
+
+  it('bozuk görsel değiştiğinde yeni kaynağı gösterir', () => {
+    const { rerender } = render(<LazyImage src="/broken.png" alt="İçerik" />);
+    fireEvent.error(screen.getByAltText('İçerik'));
+    expect(screen.queryByAltText('İçerik')).toBeNull();
+    rerender(<LazyImage src="/ok.png" alt="İçerik" priority />);
+    expect(screen.getByAltText('İçerik')).toHaveAttribute('src', '/ok.png');
+    expect(screen.getByAltText('İçerik')).not.toHaveAttribute('loading', 'lazy');
   });
 
   it('placeholder gösterilmeli', () => {

@@ -1,7 +1,8 @@
 # SK Production - Web Sitesi ve Admin Paneli
 
-> **Versiyon**: 2.0.1  
-> **Durum**: ✅ **PRODUCTION READY**
+> **Web sürümü**: 22.1.4
+>
+> [14 Aralık 2026 düzeltme ve test raporu](./docs/audits/2026-12-12/DUZELTME_DURUMU.md)
 
 SK Production için geliştirilmiş modern web sitesi ve yeniden kullanılabilir admin paneli.
 
@@ -47,7 +48,7 @@ SK Production için geliştirilmiş modern web sitesi ve yeniden kullanılabilir
 ## 🛠️ Teknolojiler
 
 ### Frontend
-- **Next.js 14** - React framework
+- **Next.js 15** - React framework
 - **TypeScript** - Type safety
 - **TailwindCSS** - Styling
 - **Redux Toolkit** - State management
@@ -74,13 +75,17 @@ Production'a almak ve yayındayken geliştirme yapmak için:
 
 ### Hızlı Başlangıç
 
+Node.js 20.19 veya üzeri gerekir (CI: Node.js 24). Stok, proje ve şifre sıfırlama işlemleri MongoDB transaction kullanır; MongoDB Atlas veya replica set gereklidir. Standalone MongoDB bu işlemleri desteklemez. Mobil uygulamanın bağımlılıkları `mobile/` içinde ayrıca kurulur.
+
+Şifre sıfırlama ve zamanlanmış raporlar için SMTP; web bildirimleri için VAPID; mobil bildirimler için EAS `projectId` ve cihaz kimlik bilgileri yapılandırılmalıdır. Yerel testlerin geçmesi bu dış servislerin üretim ortamında doğrulandığı anlamına gelmez.
+
 ```bash
 # 1. Repository'yi klonla
 git clone <repository-url>
 cd SKpro
 
-# 2. Bağımlılıkları yükle
-npm install
+# 2. Web ve sunucu bağımlılıklarını yükle
+npm run install:all
 
 # 3. MongoDB Atlas kurulumu yap (KURULUM_VE_BASLANGIC.md'ye bak)
 

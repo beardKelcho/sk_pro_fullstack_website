@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { getStoredUserRole } from '@/utils/authStorage';
 import { Role } from '@/config/permissionCore';
+import { logout } from '@/utils/logout';
+import { toast } from 'react-toastify';
 import AdminIcon, { type AdminIconName } from '@/components/admin/AdminIcon';
 
 // Sidebar menüsü için tip tanımlaması
@@ -48,6 +50,10 @@ const initialMenuItems: MenuItem[] = [
       {
         title: 'Ekipmanlar',
         path: '/admin/inventory',
+      },
+      {
+        title: 'QR Kodlar',
+        path: '/admin/qr-codes',
       },
       {
         title: 'Case Yönetimi',
@@ -419,6 +425,7 @@ export default function AdminSidebar({ collapsed, onToggleCollapse }: AdminSideb
           Sürüm: v{process.env.NEXT_PUBLIC_APP_VERSION || 'Belirsiz'}
         </div>
         <button
+          onClick={() => { void logout().catch(() => toast.error('Çıkış yapılamadı. Lütfen tekrar deneyin.')); }}
           className={`
             flex items-center w-full py-3 px-4 
             text-gray-700 dark:text-gray-300

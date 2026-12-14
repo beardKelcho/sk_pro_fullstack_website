@@ -7,6 +7,8 @@ const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 export default defineConfig({
   e2e: {
     baseUrl: 'http://localhost:3000',
+    // Exercise the public website; Electron's native entry redirects to admin.
+    userAgent: 'Mozilla/5.0 Chrome/130.0.0.0 Safari/537.36',
     supportFile: 'cypress/support/e2e.ts',
     specPattern: 'cypress/e2e/**/*.cy.{js,jsx,ts,tsx}',
     video: false,

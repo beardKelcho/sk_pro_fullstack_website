@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { PermissionButton } from '@/components/common/PermissionButton';
 import { Permission } from '@/config/permissionCore';
 import axios from '@/services/api/axios';
+import { getImageUrl } from '@/utils/imageUrl';
 import logger from '@/utils/logger';
 
 interface FileItem {
@@ -40,8 +41,11 @@ const FileManagementPage: React.FC = () => {
   const [total, setTotal] = useState(0);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
+  const latestRequest = React.useRef(0);
+
   // Dosya listesini yükle
   const fetchFiles = useCallback(async () => {
+    const request = ++latestRequest.current;
     try {
       setLoading(true);
       const response = await axios.get<FileListResponse>('/upload/list', {
@@ -53,16 +57,22 @@ const FileManagementPage: React.FC = () => {
         },
       });
 
+      if (request !== latestRequest.current) return;
       if (response.data.success) {
+        if (currentPage > Math.max(1, response.data.totalPages)) {
+          setCurrentPage(Math.max(1, response.data.totalPages));
+          return;
+        }
         setFiles(response.data.files);
         setTotalPages(response.data.totalPages);
         setTotal(response.data.total);
       }
     } catch (error: any) {
+      if (request !== latestRequest.current) return;
       logger.error('Dosya listesi yükleme hatası:', error);
       toast.error('Dosya listesi yüklenirken bir hata oluştu');
     } finally {
-      setLoading(false);
+      if (request === latestRequest.current) setLoading(false);
     }
   }, [fileType, currentPage, searchTerm]);
 
@@ -87,10 +97,10 @@ const FileManagementPage: React.FC = () => {
     try {
       setUploading(true);
       const formData = new FormData();
+      formData.append('type', fileType === 'all' ? 'general' : fileType);
 
       if (selectedFiles.length === 1) {
         formData.append('file', selectedFiles[0]);
-        formData.append('type', fileType === 'all' ? 'general' : fileType);
 
         const response = await axios.post('/upload/single', formData, {
           headers: {
@@ -110,7 +120,6 @@ const FileManagementPage: React.FC = () => {
         selectedFiles.forEach((file) => {
           formData.append('files', file);
         });
-        formData.append('type', fileType === 'all' ? 'general' : fileType);
 
         const response = await axios.post('/upload/multiple', formData, {
           headers: {
@@ -224,7 +233,9 @@ const FileManagementPage: React.FC = () => {
       <div className="flex gap-4 items-center">
         <div className="flex-1">
           <input
-            type="text"
+            type="search"
+            name="search"
+            aria-label="Dosya ara"
             placeholder="Dosya ara..."
             value={searchTerm}
             onChange={(e) => {
@@ -235,6 +246,9 @@ const FileManagementPage: React.FC = () => {
           />
         </div>
         <select
+          id="fileType"
+          name="type"
+          aria-label="Dosya tipi"
           value={fileType}
           onChange={(e) => {
             setFileType(e.target.value);
@@ -351,7 +365,7 @@ const FileManagementPage: React.FC = () => {
                       <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                         <div className="flex gap-2">
                           <a
-                            href={file.url}
+                            href={getImageUrl({ image: { url: file.url } })}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="text-blue-600 hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-300"

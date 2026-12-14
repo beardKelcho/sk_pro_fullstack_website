@@ -6,10 +6,18 @@ import { isCloudStorage } from '../config/storage';
 import { ALL_UPLOAD_TYPES_WITH_ALL, normalizeUploadType } from '../config/uploadTypes';
 import { uploadToCloudinary, deleteFromCloudinary } from './cloudinaryService';
 import { uploadToS3, deleteFromS3 } from './s3Service';
+import ManagedUpload from '../models/ManagedUpload';
+import SiteImage from '../models/SiteImage';
 import logger from '../utils/logger';
 
 // Upload klasörünü tanımla
 const uploadDir = path.join(process.cwd(), 'uploads');
+
+function cloudProvider(): 's3' | 'cloudinary' {
+    const provider = process.env.STORAGE_TYPE?.toLowerCase();
+    if (provider === 's3' || provider === 'cloudinary') return provider;
+    throw new Error('Bulut sağlayıcısı tanımlı değil');
+}
 
 const buildStorageTarget = (filenameOrPath: string, type: string): string => {
     const sanitizedInput = filenameOrPath.trim().replace(/\\/g, '/');
@@ -75,20 +83,30 @@ export class UploadService {
         const fileType = type || 'all';
         const searchTerm = search.toLowerCase();
 
-        if (isCloudStorage()) {
-            // Cloud storage için şimdilik boş array döndür
-            return {
-                files: [],
-                total: 0,
-                page,
-                limit,
-                totalPages: 0,
-            };
-        }
-
-        // Local storage için dosya listesi
         const allowedTypes = new Set<string>(ALL_UPLOAD_TYPES_WITH_ALL);
         const safeType = allowedTypes.has(fileType) ? fileType : 'general';
+        page = Math.max(1, page || 1);
+        limit = Math.min(200, Math.max(1, limit || 50));
+        if (isCloudStorage()) {
+            const provider = cloudProvider();
+            const contains = new RegExp(searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+            const filter = {
+                provider,
+                ...(safeType === 'all' ? {} : { folder: safeType }),
+                ...(searchTerm ? { $or: [{ filename: contains }, { originalName: contains }] } : {}),
+            };
+            const [rows, total] = await Promise.all([
+                ManagedUpload.find(filter).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+                ManagedUpload.countDocuments(filter),
+            ]);
+            const files: FileInfo[] = rows.map(row => ({
+                filename: row.filename, path: row.path, size: row.size, url: row.url,
+                uploadedAt: row.createdAt, modifiedAt: row.updatedAt, mimetype: row.mimetype,
+                type: row.resourceType === 'raw' ? 'document' : row.resourceType,
+            }));
+            return { files, total, page, limit, totalPages: Math.ceil(total / limit) };
+        }
+
         const files: FileInfo[] = [];
         const typeDir = safeType === 'all' ? uploadDir : path.join(uploadDir, safeType);
 
@@ -146,7 +164,7 @@ export class UploadService {
                     uploadedAt: stats.birthtime,
                     modifiedAt: stats.mtime,
                     type: isImage ? 'image' : isVideo ? 'video' : 'document',
-                    url: pathToUrl(relativePath),
+                    url: pathToUrl(relativePath.split('/').map(encodeURIComponent).join('/')),
                     mimetype: getMimeType(ext),
                 });
             }
@@ -156,7 +174,8 @@ export class UploadService {
     /**
      * Tek dosya yükle
      */
-    async uploadFile(file: Express.Multer.File, type: string = 'general', userId?: string) {
+    async uploadFile(file: Express.Multer.File, type: string = 'general', userId?: string, managed = false) {
+        type = normalizeUploadType(type);
         let fileUrl: string;
         let filePath: string;
         let filename: string;
@@ -171,8 +190,10 @@ export class UploadService {
         });
 
         // Cloud storage kullanılıyorsa
-        if (isCloudStorage() && file.buffer) {
-            const storageType = process.env.STORAGE_TYPE?.toLowerCase();
+        if (isCloudStorage()) {
+            if (!file.buffer) throw new Error('Bulut yüklemesi için dosya içeriği alınamadı');
+            let resourceType = file.mimetype.startsWith('image/') ? 'image' : file.mimetype.startsWith('video/') ? 'video' : 'raw';
+            const storageType = cloudProvider();
 
             if (storageType === 'cloudinary') {
                 logger.info(`☁️  Using Cloudinary for upload`, { filename: file.originalname, type });
@@ -183,6 +204,7 @@ export class UploadService {
                     resource_type: 'auto', // Let Cloudinary auto-detect
                 });
 
+                resourceType = result.resource_type || resourceType;
                 fileUrl = result.secure_url || '';
                 filePath = result.public_id || '';
                 filename = (result.public_id ? result.public_id.split('/').pop() : file.originalname) || file.originalname;
@@ -206,6 +228,14 @@ export class UploadService {
             } else {
                 throw new Error('Unknown storage type');
             }
+            if (managed) {
+                await ManagedUpload.findOneAndUpdate({ provider: storageType, path: filePath }, {
+                    $set: {
+                        folder: type, filename, originalName: file.originalname, url: fileUrl,
+                        size: file.size, mimetype: file.mimetype, resourceType,
+                    },
+                }, { upsert: true, runValidators: true });
+            }
         } else {
             // Local storage
             const relativeDiskPath =
@@ -213,7 +243,7 @@ export class UploadService {
                     ? path.relative(uploadDir, file.path)
                     : `${normalizeUploadType(type)}/${file.filename}`;
             const normalizedPath = normalizePath(relativeDiskPath, normalizeUploadType(type));
-            fileUrl = pathToUrl(normalizedPath);
+            fileUrl = pathToUrl(normalizedPath.split('/').map(encodeURIComponent).join('/'));
             filePath = normalizedPath;
             filename = file.filename;
 
@@ -248,18 +278,30 @@ export class UploadService {
     /**
      * Dosya sil
      */
-    async deleteFile(filename: string, type: string = 'general', userId?: string) {
+    async deleteManagedFile(filename: string, type: string, userId?: string) {
+        const target = buildStorageTarget(filename, type);
+        if (await SiteImage.exists({ path: target })) {
+            throw new Error('Site görselini medya kütüphanesinden silin');
+        }
+        if (!isCloudStorage()) return this.deleteFile(filename, type, userId);
+        const record = await ManagedUpload.findOne({ provider: cloudProvider(), path: target });
+        if (!record) throw new Error('File not found');
+        await this.deleteFile(record.path, type, userId, record.resourceType);
+        await record.deleteOne();
+    }
+
+    async deleteFile(filename: string, type: string = 'general', userId?: string, kind?: 'image' | 'video' | 'raw') {
         const normalizedType = normalizeUploadType(type);
         const storageTarget = buildStorageTarget(filename, normalizedType);
         logger.info(`🗑️  Delete request received:`, { filename, type: normalizedType, storageTarget, userId });
 
         if (isCloudStorage()) {
-            const storageType = process.env.STORAGE_TYPE?.toLowerCase();
+            const storageType = cloudProvider();
 
             if (storageType === 'cloudinary') {
                 const publicId = storageTarget;
                 const ext = path.extname(storageTarget).replace('.', '').toLowerCase();
-                const resourceType = ext && ['mp4', 'webm', 'mov', 'avi'].includes(ext) ? 'video' : 'image';
+                const resourceType = kind || (ext && ['mp4', 'webm', 'mov', 'avi'].includes(ext) ? 'video' : 'image');
 
                 logger.info(`☁️  Deleting from Cloudinary:`, { publicId, resourceType });
                 await deleteFromCloudinary(publicId, resourceType);

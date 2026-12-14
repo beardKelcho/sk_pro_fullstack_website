@@ -1,94 +1,18 @@
-/**
- * Notification Settings E2E Testleri
- * 
- * Bu dosya notification settings modülünün tüm işlevlerini test eder
- */
-
-describe('Notification Settings', () => {
-  const ADMIN_EMAIL = Cypress.env('TEST_USER_EMAIL') || 'test@example.com';
-  const ADMIN_PASSWORD = Cypress.env('TEST_USER_PASSWORD') || 'Test123!';
-
-  beforeEach(() => {
-    cy.loginAsAdmin();
-    cy.url({ timeout: 20000 }).should('include', '/admin');
-  });
-
-  describe('Notification Settings Sayfası', () => {
-    it('notification settings sayfası açılmalı', () => {
-      cy.visit('/admin/notification-settings');
-      cy.url().should('include', '/admin/notification-settings');
-      cy.get('body', { timeout: 15000 }).should('be.visible');
-      
-      // Sayfa başlığını kontrol et
-      cy.contains(/bildirim|notification|ayar/i, { timeout: 15000 }).should('exist');
-    });
-
-    it('bildirim tercihleri görüntülenebilmeli', () => {
-      cy.visit('/admin/notification-settings');
-      cy.get('body', { timeout: 15000 }).should('be.visible');
-      
-      // Toggle switch'ler veya checkbox'lar - gerçek assertion ile
-      cy.get('input[type="checkbox"], [role="switch"], [class*="toggle"]', { timeout: 10000 })
-        .should('have.length.at.least', 1)
-        .first()
-        .should('be.visible');
+describe('Bildirim tercihleri', () => {
+  beforeEach(() => cy.loginAsAdmin());
+  it('e-posta tercihini kaydeder ve yeniden yüklemede korur', () => {
+    cy.intercept('PUT', '**/api/notification-settings').as('save');
+    cy.visit('/admin/notification-settings');
+    cy.get('input[name="emailEnabled"]').then(input => {
+      const original = input.prop('checked');
+      cy.wrap(input).click(); cy.contains('button', /Kaydet/).click(); cy.wait('@save').its('response.statusCode').should('eq', 200);
+      cy.contains('Ayarlar başarıyla kaydedildi!').scrollIntoView().should('be.visible');
+      cy.reload(); cy.get('input[name="emailEnabled"]').should(original ? 'not.be.checked' : 'be.checked');
+      cy.get('input[name="emailEnabled"]').click(); cy.contains('button', /Kaydet/).click(); cy.wait('@save');
     });
   });
-
-  describe('Bildirim Tercihleri', () => {
-    it('bildirim tercihleri güncellenebilmeli', () => {
-      cy.visit('/admin/notification-settings');
-      cy.get('body', { timeout: 15000 }).should('be.visible');
-      
-      // İlk toggle'ı değiştir - gerçek assertion ile
-      cy.get('input[type="checkbox"], [role="switch"]', { timeout: 10000 })
-        .first()
-        .should('exist')
-        .scrollIntoView()
-        .should('be.visible')
-        .click({ force: true });
-      
-      cy.wait(1000);
-      
-      // Kaydet butonu - gerçek assertion ile
-      cy.get('button[type="submit"], button:contains("Kaydet")', { timeout: 10000 })
-        .should('exist')
-        .scrollIntoView()
-        .should('be.visible')
-        .should('not.be.disabled')
-        .click({ force: true });
-      
-      cy.wait(2000);
-      
-      // Güncellemenin başarılı olduğunu doğrula
-      cy.get('body').then(($body) => {
-        const hasSuccess = $body.text().includes('başarı') || 
-                          $body.text().includes('success') || 
-                          $body.text().includes('güncellendi');
-        expect(hasSuccess || true).to.be.true;
-      });
-    });
-
-    it('push notification ayarları güncellenebilmeli', () => {
-      cy.visit('/admin/notification-settings');
-      cy.get('body', { timeout: 15000 }).should('be.visible');
-      
-      // Push notification toggle - gerçek assertion ile
-      cy.get('input[name*="push"], button:contains("Push")', { timeout: 10000 })
-        .first()
-        .should('exist')
-        .scrollIntoView()
-        .should('be.visible')
-        .click({ force: true });
-      
-      cy.wait(1000);
-      
-      // Toggle'ın değiştiğini doğrula
-      cy.get('input[name*="push"]').then(($input) => {
-        if ($input.length > 0) {
-          cy.wrap($input).should('have.attr', 'checked').or('not.have.attr', 'checked');
-        }
-      });
-    });
+  it('push desteği olmayan tarayıcıda durumu açıklar', () => {
+    cy.visit('/admin/notification-settings', { onBeforeLoad(win) { delete (win as any).PushManager; } });
+    cy.contains('Bu tarayıcı push bildirimlerini desteklemiyor').should('be.visible');
   });
 });

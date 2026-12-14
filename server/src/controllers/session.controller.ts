@@ -21,6 +21,7 @@ export const getActiveSessions = async (req: Request, res: Response) => {
 
     res.status(200).json({
       success: true,
+      currentSessionId: req.authenticatedSessionId,
       sessions: sessions.map((session: unknown) => ({
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         _id: (session as any)._id,
@@ -51,6 +52,9 @@ export const terminateSession = async (req: Request, res: Response) => {
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
     const userId = req.user!._id;
     const { sessionId } = req.params;
+    if (sessionId === req.authenticatedSessionId) {
+      return res.status(409).json({ success: false, message: 'Mevcut oturumu kapatmak için çıkış yapın' });
+    }
 
     const session = await Session.findOne({
       _id: sessionId,
@@ -98,36 +102,11 @@ export const terminateAllOtherSessions = async (req: Request, res: Response) => 
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
     const userId = req.user!._id;
     
-    // Token'ı hem header'dan hem cookie'den al
-    let currentToken = req.headers.authorization?.split(' ')[1];
-    if (!currentToken && req.cookies?.accessToken) {
-      currentToken = req.cookies.accessToken;
+    // Only the session verified by authentication may be kept alive.
+    if (!req.authenticatedSessionId) {
+      return res.status(401).json({ success: false, message: 'Mevcut oturum doğrulanamadı' });
     }
-
-    // Eğer hala token yoksa, mevcut session ID'yi kullan
-    let currentTokenHash: string | null = null;
-    if (currentToken) {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const crypto = require('crypto');
-      currentTokenHash = crypto.createHash('sha256').update(currentToken).digest('hex');
-    }
-
-    // Mevcut session ID'yi de kontrol et (test ortamı için)
-    const currentSessionId = req.headers['x-session-id'] as string;
-
-    const query: Record<string, unknown> = {
-      userId,
-      isActive: true,
-    };
-
-    // Token hash varsa, onu hariç tut
-    if (currentTokenHash) {
-      query.token = { $ne: currentTokenHash };
-    }
-    // Session ID varsa, onu da hariç tut
-    if (currentSessionId) {
-      query._id = { $ne: currentSessionId };
-    }
+    const query = { userId, isActive: true, _id: { $ne: req.authenticatedSessionId } };
 
     const result = await Session.updateMany(
       query,

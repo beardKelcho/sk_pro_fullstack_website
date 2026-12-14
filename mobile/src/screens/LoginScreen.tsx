@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { API_BASE_URL } from '../api/http';
 import { useAuth } from '../auth/AuthContext';
 import type { RootStackParamList } from '../navigation/RootNavigator';
 import { PrimaryButton } from '../components/PrimaryButton';
@@ -18,10 +19,8 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
     try {
       const result = await signIn({ email, password });
       if (result.requires2FA) {
-        const twoFaEmail = result.email || email;
-        navigation.replace('TwoFactor', { email: twoFaEmail });
-      } else {
-        navigation.replace('Main');
+        if (!result.challengeToken) throw new Error('Doğrulama oturumu alınamadı');
+        navigation.replace('TwoFactor', { challengeToken: result.challengeToken });
       }
     } catch (e: unknown) {
       Alert.alert('Giriş başarısız', e instanceof Error ? e.message : 'Bilinmeyen hata');
@@ -62,7 +61,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
       </View>
 
       <Text style={styles.hint}>
-        Not: API base URL için {`EXPO_PUBLIC_API_URL`} ayarlayın. (Varsayılan: {process.env.EXPO_PUBLIC_API_URL || 'http://localhost:5001/api'})
+        Sunucu adresi {API_BASE_URL}
       </Text>
     </View>
   );

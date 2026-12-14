@@ -94,13 +94,13 @@ const AddCustomerPage: React.FC = () => {
     
     setLoading(true);
     try {
-      // Adresi il ve ilçe ile birleştir
-      const fullAddress = city && district 
-        ? `${formData.address ? formData.address + ', ' : ''}${district}, ${city}`
-        : formData.address || '';
+      const fullAddress = formData.address || '';
       // Backend model'de sadece name var, companyName yok
       // Eğer companyName varsa name olarak kullan
       const customerData: Partial<Customer> = {
+        ...formData,
+        contactPerson: formData.name,
+        city, district,
         name: formData.companyName || formData.name || '',
         email: formData.email || undefined,
         phone: formData.phone || undefined,

@@ -89,7 +89,7 @@ export const updateWebhook = async (req: Request, res: Response) => {
     if (maxAttempts !== undefined) update.maxAttempts = maxAttempts;
     if (timeoutMs !== undefined) update.timeoutMs = timeoutMs;
 
-    const webhook = await Webhook.findByIdAndUpdate(id, update, { new: true, runValidators: true });
+    const webhook = await Webhook.findByIdAndUpdate(id, update, { returnDocument: 'after', runValidators: true });
     if (!webhook) {
       return res.status(404).json({ success: false, message: 'Webhook bulunamadı' });
     }

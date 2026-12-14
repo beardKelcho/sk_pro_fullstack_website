@@ -19,7 +19,7 @@ type TimeRange = '1h' | '24h' | '7d' | '30d';
 
 export default function MonitoringPage() {
   const [timeRange, setTimeRange] = useState<TimeRange>('24h');
-  const { data, isLoading, error } = useMonitoringDashboard(timeRange);
+  const { data, isLoading, error, refetch, isFetching } = useMonitoringDashboard(timeRange);
 
   if (isLoading) {
     return (
@@ -32,11 +32,12 @@ export default function MonitoringPage() {
   if (error && !data) {
     return (
       <div className="container mx-auto px-4 py-8">
-        <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 animate-pulse">
-          <h2 className="text-yellow-800 font-semibold mb-2">Bağlantı Bekleniyor / Yetki Yenileniyor</h2>
+        <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+          <h2 className="text-yellow-800 font-semibold mb-2">Sistem verileri alınamadı</h2>
           <p className="text-yellow-700">
-            Monitoring sunucusuyla iletişim şu an beklemede. Veri güvenliği için bu sayfada tutuluyorsunuz, bağlantı/token sağlandığında grafikler otomatik gelecektir.
+            Sunucuya erişilemedi. Bağlantınızı ve erişim yetkinizi kontrol edip tekrar deneyin.
           </p>
+          <button onClick={() => refetch()} disabled={isFetching} className="mt-3 px-4 py-2 bg-blue-600 text-white rounded-lg">Tekrar Dene</button>
         </div>
       </div>
     );
@@ -75,7 +76,8 @@ export default function MonitoringPage() {
           <h1 className="text-3xl font-bold text-gray-900">Monitoring Dashboard</h1>
           <p className="text-gray-600 mt-1">Production performance ve sistem metrikleri</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <button onClick={() => refetch()} disabled={isFetching} className="px-4 py-2 rounded-lg bg-gray-100 text-gray-700 disabled:opacity-50">{isFetching ? 'Yenileniyor…' : 'Yenile'}</button>
           {(['1h', '24h', '7d', '30d'] as TimeRange[]).map((range) => (
             <button
               key={range}
@@ -91,14 +93,16 @@ export default function MonitoringPage() {
         </div>
       </div>
 
+      {error && <p role="alert" className="mb-4 text-red-700">Güncelleme başarısız. Son alınan veriler gösteriliyor.</p>}
+      <p role="status" className="mb-4">Veritabanı: {data.database?.status === 'connected' ? 'Bağlı' : 'Bağlantı yok'}</p>
       {/* Performance Metrics */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
         <div className="bg-white rounded-lg shadow p-6">
           <h3 className="text-sm font-medium text-gray-500 mb-2">Ortalama Sayfa Yükleme</h3>
           <p className="text-3xl font-bold text-gray-900">
-            {data.performance.averagePageLoadTime.toFixed(0)}ms
+            {data.performance.averagePageLoadTime == null ? 'Ölçüm yok' : `${data.performance.averagePageLoadTime.toFixed(0)}ms`}
           </p>
-          <p className="text-sm text-gray-500 mt-1">P95: {data.performance.p95PageLoadTime.toFixed(0)}ms</p>
+          <p className="text-sm text-gray-500 mt-1">{data.performance.p95PageLoadTime == null ? 'Tarayıcı ölçümü henüz toplanmıyor' : `P95: ${data.performance.p95PageLoadTime.toFixed(0)}ms`}</p>
         </div>
 
         <div className="bg-white rounded-lg shadow p-6">

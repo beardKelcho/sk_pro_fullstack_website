@@ -25,7 +25,7 @@ export default function ProtectedRoute({ children, requiredRole }: ProtectedRout
 
   useEffect(() => {
     // Login sayfalarında hiçbir kontrol yapma - direkt render et
-    if (normalizedPathname === '/admin' || normalizedPathname === '/admin/login') {
+    if (['/admin/login', '/admin', '/admin/forgot-password', '/admin/reset-password'].includes(normalizedPathname)) {
       setIsLoading(false);
       setIsAuthenticated(null);
       return;
@@ -169,7 +169,7 @@ export default function ProtectedRoute({ children, requiredRole }: ProtectedRout
   }
 
   // Login sayfası için direkt render et
-  if (normalizedPathname === '/admin' || normalizedPathname === '/admin/login') {
+  if (['/admin/login', '/admin', '/admin/forgot-password', '/admin/reset-password'].includes(normalizedPathname)) {
     return <>{children}</>;
   }
 

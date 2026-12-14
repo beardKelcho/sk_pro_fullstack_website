@@ -31,7 +31,7 @@ export const getCalendarEvents = async (
   endDate: Date,
   statuses?: string[]
 ): Promise<CalendarEventsResponse> => {
-  const params: any = {
+  const params: Record<string, string> = {
     startDate: startDate.toISOString(),
     endDate: endDate.toISOString(),
   };

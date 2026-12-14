@@ -14,7 +14,7 @@ interface ReturnModalProps {
 
 export default function ReturnModal({ isOpen, onClose, onSuccess, item }: ReturnModalProps) {
     const [submitting, setSubmitting] = useState(false);
-    const [quantity, setQuantity] = useState(1);
+    const [quantity, setQuantity] = useState<number | ''>(1);
 
     useEffect(() => {
         if (isOpen && item) {
@@ -26,11 +26,12 @@ export default function ReturnModal({ isOpen, onClose, onSuccess, item }: Return
         e.preventDefault();
         if (!item) return;
 
+        if (quantity === '' || submitting) return;
         setSubmitting(true);
         try {
             await inventoryService.returnToWarehouse({
                 equipmentId: item._id,
-                quantity: quantity
+                quantity
             });
             toast.success('Ekipman depoya iade edildi');
             onSuccess();
@@ -77,12 +78,12 @@ export default function ReturnModal({ isOpen, onClose, onSuccess, item }: Return
                                     İade Edilecek Miktar
                                 </label>
                                 <input
-                                    type="number"
+                                    type="number" required step="1"
                                     min="1"
                                     max={item?.quantity}
                                     className="w-full rounded-lg border border-gray-300 dark:border-gray-600 px-3 py-2 dark:bg-gray-700 dark:text-white"
                                     value={quantity}
-                                    onChange={e => setQuantity(Number(e.target.value))}
+                                    onChange={e => setQuantity(e.target.value === '' ? '' : e.target.valueAsNumber)}
                                 />
                             </div>
                         )}

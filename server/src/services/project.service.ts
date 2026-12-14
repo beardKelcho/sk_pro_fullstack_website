@@ -1,11 +1,12 @@
-import mongoose, { FilterQuery } from 'mongoose';
+import mongoose, { QueryFilter } from 'mongoose';
 import { Project, Equipment, Client, User, Task } from '../models'; // Task added
 import { IProject } from '../models/Project';
 import { AppError, IProjectPopulated } from '../types/common';
 import * as NotificationService from '../utils/notificationService'; // Added
-import * as EmailService from '../utils/emailService'; // Added
 import logger from '../utils/logger';
 import { getRedisClient } from '../config/redis';
+import { assignInventory, returnInventory } from './inventoryTransfer.service';
+import { createVersionHistory } from '../utils/versionHistory';
 import calendarSyncService from './calendarSync.service';
 
 // ... (interfaces unchanged) ...
@@ -19,6 +20,7 @@ export interface PaginatedProjects {
 export interface CreateProjectData {
     name: string;
     description?: string;
+    notes?: string;
     client: string; // ObjectId string
     location?: string;
     startDate: Date;
@@ -36,8 +38,10 @@ export interface CreateProjectData {
 }
 
 export interface UpdateProjectData {
+    appendNote?: string;
     name?: string;
     description?: string;
+    notes?: string;
     client?: string;
     location?: string;
     startDate?: Date;
@@ -86,7 +90,7 @@ class ProjectService {
     }> {
         if (!equipmentIds.length || !endDate) return { available: true };
 
-        const query: FilterQuery<IProject> = {
+        const query: QueryFilter<IProject> = {
             _id: { $ne: excludeProjectId },
             status: { $nin: ['CANCELLED', 'COMPLETED', 'ON_HOLD'] },
             equipment: { $in: equipmentIds },
@@ -127,9 +131,10 @@ class ProjectService {
         search?: string,
         status?: string,
         client?: string,
-        dateScope?: 'upcoming' | 'past' | 'all'
+        dateScope?: 'upcoming' | 'past' | 'all',
+        teamMember?: string
     ): Promise<PaginatedProjects> {
-        const cacheKey = `projects:list:${page}:${limit}:${sort}:${search || 'none'}:${status || 'all'}:${client || 'all'}:${dateScope || 'all'}`;
+        const cacheKey = `projects:list:${page}:${limit}:${sort}:${search || 'none'}:${status || 'all'}:${client || 'all'}:${dateScope || 'all'}:${teamMember || 'all'}`;
         const redisClient = getRedisClient();
 
         if (redisClient) {
@@ -141,10 +146,11 @@ class ProjectService {
             }
         }
 
-        const filters: FilterQuery<IProject> = {};
+        const filters: QueryFilter<IProject> = {};
 
-        if (status && status !== 'all') filters.status = status;
+        if (status && status !== 'all') filters.status = status as IProject['status'];
         if (client) filters.client = client;
+        if (teamMember) filters.team = new mongoose.Types.ObjectId(teamMember);
 
         if (dateScope && dateScope !== 'all') {
             const today = new Date();
@@ -202,12 +208,12 @@ class ProjectService {
     /**
      * Get Project by ID
      */
-    async getProjectById(id: string): Promise<IProjectPopulated> {
+    async getProjectById(id: string, session?: mongoose.ClientSession): Promise<IProjectPopulated> {
         if (!mongoose.Types.ObjectId.isValid(id)) {
             throw new AppError('Geçersiz proje ID', 400);
         }
 
-        const project = await Project.findById(id)
+        const project = await Project.findById(id).session(session || null)
             .select('-__v')
             .populate('client', 'name company email phone')
             .populate('team', 'name email role phone')
@@ -224,11 +230,30 @@ class ProjectService {
     /**
      * Create Project
      */
-    async createProject(data: CreateProjectData, session?: mongoose.ClientSession): Promise<IProjectPopulated> {
+    async createProject(data: CreateProjectData, session?: mongoose.ClientSession, afterCommit: Array<() => Promise<unknown>> = []): Promise<IProjectPopulated> {
+        if (!session) {
+            const ownSession = await mongoose.startSession();
+            try {
+                let result!: IProjectPopulated;
+                const effects: Array<() => Promise<unknown>> = [];
+                await ownSession.withTransaction(async () => {
+                    effects.length = 0;
+                    result = await this.createProject(data, ownSession, effects);
+                });
+                for (const effect of effects) {
+                    try { await effect(); } catch (error) { logger.error('Proje kaydedildi; bildirim veya senkronizasyon başarısız', { error: String(error) }); }
+                }
+                return result;
+            } finally { await ownSession.endSession(); }
+        }
         if (!data.name || !data.client || !data.startDate) {
             throw new AppError('Proje adı, müşteri ve başlangıç tarihi gereklidir', 400);
         }
 
+        const start = new Date(data.startDate);
+        const end = data.endDate ? new Date(data.endDate) : undefined;
+        if (Number.isNaN(start.getTime()) || (end && (Number.isNaN(end.getTime()) || end < start))) throw new AppError('Geçersiz proje tarih aralığı', 400);
+        if (data.manager && !await User.exists({ _id: data.manager }).session(session)) throw new AppError('Proje yöneticisi bulunamadı', 400);
         // Validate Client
         if (!mongoose.Types.ObjectId.isValid(data.client)) {
             throw new AppError('Geçersiz müşteri ID', 400);
@@ -266,10 +291,11 @@ class ProjectService {
             name: data.name,
             client: data.client,
             description: data.description,
+            notes: data.notes,
             startDate: data.startDate,
             endDate: data.endDate,
             location: data.location,
-            status: data.status || 'PENDING_APPROVAL',
+            status: (data.status || 'PENDING_APPROVAL') as IProject['status'],
             budget: data.budget,
             manager: data.manager,
             contactPerson: data.contactPerson,
@@ -277,110 +303,56 @@ class ProjectService {
             contactPhone: data.contactPhone,
             googleCalendarEventId: (data as unknown as Record<string, unknown>).googleCalendarEventId as string, // Allow passing event ID from sync
             team: data.team || [],
-            equipment: data.equipment || []
+            equipment: []
         }], { session });
 
-        // Auto-Task Creation for Team Members
-        if (data.team && data.team.length > 0) {
-            try {
-                // Fetch users to get names/emails for notifications
-                const teamMembers = await User.find({ _id: { $in: data.team } });
-
-                const taskPromises = teamMembers.map(async (user) => {
-                    // 1. Create Task
-                    const task = await Task.create([{
-                        title: `Yeni Proje Ataması: ${project.name}`,
-                        description: `Bu projeye yetkili personel olarak atandınız. Lütfen proje detaylarını ve takvimi kontrol ediniz.`,
-                        project: project._id,
-                        assignedTo: user._id,
-                        status: 'TODO',
-                        priority: 'MEDIUM',
-                    }], { session });
-
-                    // 2. Send In-App Notification
-                    await NotificationService.notifyUser(
-                        user._id,
-                        'TASK_ASSIGNED',
-                        'Yeni Proje Görevi',
-                        `${project.name} projesine atandınız.`,
-                        { projectId: project._id, taskId: task[0]._id }
-                    );
-
-                    // 3. Send Email
-                    if (user.email) {
-                        const emailHtml = `
-                            <div style="font-family: Arial, sans-serif;">
-                                <h2>Yeni Proje Ataması</h2>
-                                <p>Merhaba ${user.name},</p>
-                                <p><strong>${project.name}</strong> projesine yetkili personel olarak atandınız.</p>
-                                <p>Admin panelinden proje detaylarını inceleyebilirsiniz.</p>
-                                <br>
-                                <p>İyi çalışmalar,</p>
-                                <p>SK Production Ekibi</p>
-                            </div>
-                        `;
-                        await EmailService.sendEmail(user.email, `Proje Ataması: ${project.name}`, emailHtml);
-                    }
-                });
-
-                await Promise.all(taskPromises);
-            } catch (err) {
-                logger.error('Auto-task creation failed:', err);
-                // Don't block project creation if notification fails
-            }
+        for (const user of await User.find({ _id: { $in: data.team || [] } }).session(session)) {
+            const [task] = await Task.create([{ title: `Yeni Proje Ataması: ${project.name}`, description: 'Proje detaylarını ve takvimi kontrol ediniz.', project: project._id, assignedTo: user._id, status: 'TODO', priority: 'MEDIUM' }], { session });
+            afterCommit.push(async () => {
+                await NotificationService.notifyUser(user._id, 'TASK_ASSIGNED', 'Yeni Proje Görevi', `${project.name} projesine atandınız.`, { projectId: project._id, taskId: task._id }, true);
+            });
         }
 
-        // Handle Equipment Checkout logic
-        if (data.equipment && data.equipment.length > 0) {
-            const EquipmentModel = mongoose.model('Equipment');
-            const InventoryLogModel = mongoose.model('InventoryLog');
-
-            // Update Equipment Status
-            await EquipmentModel.updateMany(
-                { _id: { $in: data.equipment } },
-                { $set: { status: 'IN_USE', currentProject: project._id } },
-                { session }
-            );
-
-            // Create Logs
-            const logs = data.equipment.map((eqId: string) => ({
-                equipment: eqId,
-                user: data.createdBy, // Assuming createdBy is passed in data or we need it
-                action: 'CHECK_OUT',
-                project: project._id,
-                quantityChanged: 0,
-                notes: `Assigned to Project: ${project.name}`,
-                date: new Date()
-            }));
-            await InventoryLogModel.insertMany(logs, { session });
+        for (const id of [...new Set(data.equipment || [])]) {
+            const item = await Equipment.findById(id).session(session);
+            if (!item) throw new AppError('Ekipman bulunamadı', 404);
+            await assignInventory(id, String(project._id), item.quantity, data.createdBy, session);
         }
 
-        // Handle Auto-Tasks for NEW Team Members (if any logic needed here later)
-
-        await this.invalidateCache('projects:*');
-
-        // Fire-and-forget calendar sync
-        const syncData = {
-            ...project.toObject(),
-            _isFromSync: data.isFromSync
-        };
-
-        calendarSyncService.syncProjectEvent(syncData as Record<string, unknown>).catch(err => {
-            logger.error('Calendar sync error during project creation', { error: String(err) });
+        afterCommit.push(async () => {
+            await this.invalidateCache('projects:*');
+            await calendarSyncService.syncProjectEvent({ ...project.toObject(), _isFromSync: data.isFromSync } as Record<string, unknown>);
         });
 
-        return project as unknown as IProjectPopulated;
+        if (data.createdBy) await createVersionHistory('Project', project._id as mongoose.Types.ObjectId, null,
+            (await Project.findById(project._id).session(session).orFail()).toObject(), new mongoose.Types.ObjectId(data.createdBy), 'Proje oluşturuldu', session);
+        return this.getProjectById(String(project._id), session);
     }
 
     /**
      * Update Project
      */
-    async updateProject(id: string, data: UpdateProjectData, session?: mongoose.ClientSession): Promise<IProjectPopulated> {
+    async updateProject(id: string, data: UpdateProjectData, session?: mongoose.ClientSession, afterCommit: Array<() => Promise<unknown>> = []): Promise<IProjectPopulated> {
+        if (!session) {
+            const ownSession = await mongoose.startSession();
+            try {
+                let result!: IProjectPopulated;
+                const effects: Array<() => Promise<unknown>> = [];
+                await ownSession.withTransaction(async () => {
+                    effects.length = 0;
+                    result = await this.updateProject(id, data, ownSession, effects);
+                });
+                for (const effect of effects) {
+                    try { await effect(); } catch (error) { logger.error('Proje kaydedildi; bildirim veya senkronizasyon başarısız', { error: String(error) }); }
+                }
+                return result;
+            } finally { await ownSession.endSession(); }
+        }
         if (!mongoose.Types.ObjectId.isValid(id)) {
             throw new AppError('Geçersiz proje ID', 400);
         }
 
-        const project = await Project.findById(id);
+        const project = await Project.findById(id).session(session || null);
         if (!project) {
             throw new AppError('Proje bulunamadı', 404);
         }
@@ -390,10 +362,18 @@ class ProjectService {
             throw new AppError('Geçersiz müşteri ID', 400);
         }
 
+        if (data.client && !await Client.exists({ _id: data.client }).session(session)) throw new AppError('Müşteri bulunamadı', 404);
+        const effectiveStart = data.startDate ? new Date(data.startDate) : project.startDate;
+        const effectiveEnd = data.endDate !== undefined ? (data.endDate ? new Date(data.endDate) : undefined) : project.endDate;
+        if (Number.isNaN(effectiveStart?.getTime()) || (effectiveEnd && (Number.isNaN(effectiveEnd.getTime()) || effectiveEnd < effectiveStart))) throw new AppError('Geçersiz proje tarih aralığı', 400);
+
         // Validate Team IDs
         if (data.team && data.team.some(t => !mongoose.Types.ObjectId.isValid(t))) {
             throw new AppError('Geçersiz ekip üyesi ID', 400);
         }
+
+        if (data.team && await User.countDocuments({ _id: { $in: data.team } }).session(session) !== data.team.length) throw new AppError('Bazı ekip üyeleri bulunamadı', 400);
+        if (data.manager && !await User.exists({ _id: data.manager }).session(session)) throw new AppError('Proje yöneticisi bulunamadı', 400);
 
         // Validate Equipment IDs
         if (data.equipment && data.equipment.some(e => !mongoose.Types.ObjectId.isValid(e))) {
@@ -439,164 +419,61 @@ class ProjectService {
         if (!oldProject) throw new AppError('Project not found', 404);
 
         if (data.name) project.name = data.name;
-        if (data.description) project.description = data.description;
+        if (data.description !== undefined) project.description = data.description;
+        if (data.appendNote !== undefined) {
+            if (typeof data.appendNote !== 'string' || !data.appendNote.trim() || data.notes !== undefined) {
+                throw new AppError('Geçerli bir proje notu girin', 400);
+            }
+            // Use the latest project inside the transaction, including on a write-conflict retry.
+            project.notes = [project.notes, data.appendNote.trim()].filter(Boolean).join('\n\n');
+        } else if (data.notes !== undefined) project.notes = data.notes;
         if (data.startDate) project.startDate = new Date(data.startDate);
-        if (data.endDate) project.endDate = new Date(data.endDate);
-        if (data.location) project.location = data.location;
+        if (data.endDate !== undefined) project.endDate = data.endDate ? new Date(data.endDate) : undefined;
+        if (data.location !== undefined) project.location = data.location;
         if (data.status) project.status = data.status as IProject['status'];
         if (data.client) project.client = new mongoose.Types.ObjectId(data.client);
         if (data.team) project.team = data.team.map(id => new mongoose.Types.ObjectId(id));
-        if (data.equipment) project.equipment = data.equipment.map(id => new mongoose.Types.ObjectId(id));
-        if (data.budget) project.budget = data.budget;
-        if (data.manager) project.manager = new mongoose.Types.ObjectId(data.manager);
-        if (data.contactPerson) project.contactPerson = data.contactPerson;
-        if (data.contactEmail) project.contactEmail = data.contactEmail;
-        if (data.contactPhone) project.contactPhone = data.contactPhone;
+        if (data.budget !== undefined) project.budget = data.budget;
+        if (data.manager !== undefined) project.manager = data.manager ? new mongoose.Types.ObjectId(data.manager) : undefined;
+        if (data.contactPerson !== undefined) project.contactPerson = data.contactPerson;
+        if (data.contactEmail !== undefined) project.contactEmail = data.contactEmail;
+        if (data.contactPhone !== undefined) project.contactPhone = data.contactPhone;
         const googleEventId = (data as unknown as Record<string, unknown>).googleCalendarEventId as string | undefined;
         if (googleEventId) project.googleCalendarEventId = googleEventId; // Internal use
 
         await project.save({ session });
 
-        // Handle Auto-Tasks for NEW Team Members
-        if (addedTeamMembers.length > 0) {
-            try {
-                const teamMembers = await User.find({ _id: { $in: addedTeamMembers } });
+        for (const user of await User.find({ _id: { $in: addedTeamMembers } }).session(session)) {
+            const [task] = await Task.create([{ title: `Yeni Proje Ataması: ${project.name}`, description: 'Proje detaylarını ve takvimi kontrol ediniz.', project: project._id, assignedTo: user._id, status: 'TODO', priority: 'MEDIUM' }], { session });
+            afterCommit.push(async () => {
+                await NotificationService.notifyUser(user._id, 'TASK_ASSIGNED', 'Yeni Proje Görevi', `${project.name} projesine atandınız.`, { projectId: project._id, taskId: task._id }, true);
+            });
+        }
 
-                const taskPromises = teamMembers.map(async (user) => {
-                    // 1. Create Task
-                    const task = await Task.create([{
-                        title: `Yeni Proje Ataması: ${project.name}`,
-                        description: `Bu projeye yeni atandınız. Lütfen detayları kontrol ediniz.`,
-                        project: project._id,
-                        assignedTo: user._id,
-                        status: 'TODO',
-                        priority: 'MEDIUM',
-                    }], { session });
-
-                    // 2. Send In-App Notification
-                    await NotificationService.notifyUser(
-                        user._id,
-                        'TASK_ASSIGNED',
-                        'Yeni Proje Görevi',
-                        `${project.name} projesine atandınız.`,
-                        { projectId: project._id, taskId: task[0]._id }
-                    );
-
-                    // 3. Send Email
-                    if (user.email) {
-                        const emailHtml = `
-                            <div style="font-family: Arial, sans-serif;">
-                                <h2>Yeni Proje Ataması</h2>
-                                <p>Merhaba ${user.name},</p>
-                                <p><strong>${project.name}</strong> projesine yeni atandınız.</p>
-                                <p>Admin panelinden proje detaylarını inceleyebilirsiniz.</p>
-                                <br>
-                                <p>İyi çalışmalar,</p>
-                                <p>SK Production Ekibi</p>
-                            </div>
-                        `;
-                        await EmailService.sendEmail(user.email, `Proje Ataması: ${project.name}`, emailHtml);
-                    }
-                });
-
-                await Promise.all(taskPromises);
-            } catch (err) {
-                logger.error('Auto-task creation (update) failed:', err);
+        const assigned = await Equipment.find({ currentProject: project._id }).session(session);
+        const closing = ['COMPLETED', 'CANCELLED'].includes(project.status);
+        const desiredIds = new Set(data.equipment || assigned.map(item => String(item._id)));
+        for (const item of assigned) {
+            if (closing || !desiredIds.has(String(item._id))) {
+                await returnInventory(String(item._id), item.quantity, data.userId, session);
+            }
+        }
+        if (!closing && data.equipment) {
+            const existing = new Set(assigned.map(item => String(item._id)));
+            for (const equipmentId of desiredIds) {
+                if (existing.has(equipmentId)) continue;
+                const item = await Equipment.findById(equipmentId).session(session);
+                if (!item) throw new AppError('Ekipman bulunamadı', 404);
+                await assignInventory(equipmentId, id, item.quantity, data.userId, session);
             }
         }
 
-        // Equipment Logic
-        const EquipmentModel = mongoose.model('Equipment');
-        const InventoryLogModel = mongoose.model('InventoryLog');
-        const userId = data.userId;
-
-        // 1. Check if Status Changed to COMPLETED or CANCELLED
-        if ((project.status === 'COMPLETED' || project.status === 'CANCELLED') && oldProject.status !== project.status) {
-            if (project.equipment && project.equipment.length > 0) {
-                const eqIds = project.equipment.map(e => { const obj = e as { _id?: unknown }; return obj?._id || e; });
-
-                await EquipmentModel.updateMany(
-                    { _id: { $in: eqIds } },
-                    { $set: { status: 'AVAILABLE' }, $unset: { currentProject: 1 } },
-                    { session }
-                );
-
-                if (userId) {
-                    const logs = eqIds.map((eqId: unknown) => ({
-                        equipment: eqId,
-                        user: userId,
-                        action: 'CHECK_IN',
-                        project: project._id,
-                        quantityChanged: 0,
-                        notes: `Project ${project.status}: ${project.name}`,
-                        date: new Date()
-                    }));
-                    await InventoryLogModel.insertMany(logs, { session });
-                }
-            }
-        }
-        // 2. If Project is Active/Pending, handle equipment changes
-        else if (data.equipment) { // If equipment was updated
-            const oldEqIds = (oldProject.equipment as Array<{ toString(): string }>).map(e => e.toString());
-            const newEqIds = (project.equipment as Array<{ toString(): string }>).map(e => e.toString());
-
-            const added = newEqIds.filter(id => !oldEqIds.includes(id));
-            const removed = oldEqIds.filter(id => !newEqIds.includes(id));
-
-            if (added.length > 0) {
-                await EquipmentModel.updateMany(
-                    { _id: { $in: added } },
-                    { $set: { status: 'IN_USE', currentProject: project._id } },
-                    { session }
-                );
-
-                if (userId) {
-                    const addLogs = added.map((id: string) => ({
-                        equipment: id,
-                        user: userId,
-                        action: 'CHECK_OUT',
-                        project: project._id,
-                        quantityChanged: 0,
-                        notes: `Added to Project: ${project.name}`,
-                        date: new Date()
-                    }));
-                    await InventoryLogModel.insertMany(addLogs, { session });
-                }
-            }
-
-            if (removed.length > 0) {
-                await EquipmentModel.updateMany(
-                    { _id: { $in: removed } },
-                    { $set: { status: 'AVAILABLE' }, $unset: { currentProject: 1 } },
-                    { session }
-                );
-
-                if (userId) {
-                    const removeLogs = removed.map((id: string) => ({
-                        equipment: id,
-                        user: userId,
-                        action: 'CHECK_IN',
-                        project: project._id,
-                        quantityChanged: 0,
-                        notes: `Removed from Project: ${project.name}`,
-                        date: new Date()
-                    }));
-                    await InventoryLogModel.insertMany(removeLogs, { session });
-                }
-            }
-        }
-
-        await this.invalidateCache('projects:*');
-
-        const updatedProject = await this.getProjectById(id);
-
-        // Fire-and-forget calendar sync update
-        const syncData = {
-            ...updatedProject,
-            _isFromSync: data.isFromSync
-        };
-        calendarSyncService.syncProjectEvent(syncData as Record<string, unknown>, true).catch(err => {
-            logger.error('Calendar sync error during project update', { error: String(err) });
+        if (data.userId) await createVersionHistory('Project', project._id as mongoose.Types.ObjectId, oldProject.toObject(),
+            (await Project.findById(id).session(session).orFail()).toObject(), new mongoose.Types.ObjectId(data.userId), 'Proje güncellendi', session);
+        const updatedProject = await this.getProjectById(id, session);
+        afterCommit.push(async () => {
+            await this.invalidateCache('projects:*');
+            await calendarSyncService.syncProjectEvent({ ...updatedProject, _isFromSync: data.isFromSync } as Record<string, unknown>, true);
         });
 
         return updatedProject;
@@ -606,31 +483,23 @@ class ProjectService {
     /**
      * Delete Project
      */
-    async deleteProject(id: string): Promise<void> {
-        if (!mongoose.Types.ObjectId.isValid(id)) {
-            throw new AppError('Geçersiz proje ID', 400);
-        }
-
-        const project = await Project.findById(id);
-        if (!project) {
-            throw new AppError('Proje bulunamadı', 404);
-        }
-
-        // Ensure equipment is freed.
-        if (project.equipment && project.equipment.length > 0) {
-            await Equipment.updateMany(
-                { _id: { $in: project.equipment } },
-                { $set: { status: 'AVAILABLE' }, $unset: { currentProject: 1 } }
-            );
-        }
-
-        await project.deleteOne();
-
+    async deleteProject(id: string, userId?: string): Promise<void> {
+        if (!mongoose.isValidObjectId(id)) throw new AppError('Geçersiz proje ID', 400);
+        const session = await mongoose.startSession();
+        let deletedProject: Record<string, unknown> | undefined;
+        try {
+            await session.withTransaction(async () => {
+                const project = await Project.findById(id).session(session);
+                if (!project) throw new AppError('Proje bulunamadı', 404);
+                const assigned = await Equipment.find({ currentProject: id }).session(session);
+                for (const item of assigned) await returnInventory(String(item._id), item.quantity, userId, session);
+                await Task.deleteMany({ project: id }, { session });
+                deletedProject = project.toObject() as unknown as Record<string, unknown>;
+                await project.deleteOne({ session });
+            });
+        } finally { await session.endSession(); }
         await this.invalidateCache('projects:*');
-
-        calendarSyncService.deleteProjectEvent(project as unknown as Record<string, unknown>).catch(err => {
-            logger.error('Calendar sync error during project deletion', { error: String(err) });
-        });
+        if (deletedProject) calendarSyncService.deleteProjectEvent(deletedProject).catch(error => logger.error('Calendar sync delete failed', error));
     }
 
     /**

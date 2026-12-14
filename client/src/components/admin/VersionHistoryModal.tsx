@@ -49,7 +49,7 @@ export default function VersionHistoryModal({
   const totalPages = data?.totalPages || 1;
 
   const handleRollback = async (version: number) => {
-    if (!confirm(`Versiyon ${version}'a geri dönmek istediğinizden emin misiniz? Bu işlem geri alınamaz.`)) {
+    if (!confirm(`Versiyon ${version}'a geri dönmek istediğinizden emin misiniz? Mevcut durum yeni bir sürüm olarak korunur.`)) {
       return;
     }
 
@@ -57,6 +57,7 @@ export default function VersionHistoryModal({
       await rollbackMutation.mutateAsync({ resource, resourceId, version });
       toast.success(`Versiyon ${version}'a başarıyla geri dönüldü`);
       onClose();
+      window.location.reload();
     } catch (error: any) {
       toast.error(error?.response?.data?.message || 'Rollback yapılırken bir hata oluştu');
     }
@@ -220,7 +221,7 @@ export default function VersionHistoryModal({
                         )}
                       </div>
                       <div className="ml-4 flex-shrink-0">
-                        {!version.isRolledBack && version.version > 1 && (
+                        {(page > 1 || version.version !== versions[0]?.version) && (
                           <button
                             onClick={() => handleRollback(version.version)}
                             disabled={rollbackMutation.isPending}

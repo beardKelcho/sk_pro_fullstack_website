@@ -67,7 +67,7 @@ const PieChartWidget: React.FC<PieChartWidgetProps> = ({ widget, chartData, isEd
         </ResponsiveContainer>
       ) : (
         <div className="flex items-center justify-center h-64 text-gray-500">
-          Veri yükleniyor...
+          {chartData ? 'Gösterilecek veri bulunamadı.' : 'Veri yükleniyor...'}
         </div>
       )}
     </div>

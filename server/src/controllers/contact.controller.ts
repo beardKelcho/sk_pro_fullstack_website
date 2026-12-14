@@ -119,7 +119,7 @@ export const markAsRead = async (req: Request, res: Response) => {
         const message = await ContactMessage.findByIdAndUpdate(
             id,
             { isRead: true },
-            { new: true }
+            { returnDocument: 'after' }
         );
 
         if (!message) {

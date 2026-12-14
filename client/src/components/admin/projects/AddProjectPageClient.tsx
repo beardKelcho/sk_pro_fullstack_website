@@ -122,7 +122,7 @@ export default function AddProject() {
         setCustomers(clients.map((client: any) => ({
           id: client._id || client.id || '',
           companyName: client.company || client.companyName || client.name || '',
-          name: client.name || '',
+          name: client.contactPerson || client.name || '',
           email: client.email || '',
           phone: client.phone || '',
           contacts: client.contacts || [],
@@ -254,9 +254,9 @@ export default function AddProject() {
     const newErrors: Record<string, string> = {};
 
     // Zorunlu alanları kontrol et
-    // if (!formData.name.trim()) newErrors.name = 'Proje adı zorunludur';
+    if (!formData.name.trim()) newErrors.name = 'Proje adı zorunludur';
     // Müşteri selection mutlaka ID üzerinden yapılmalı (backend ObjectId bekliyor)
-    if (formData.customerName && (!formData.customer || !/^[0-9a-fA-F]{24}$/.test(formData.customer))) {
+    if (!formData.customer || !/^[0-9a-fA-F]{24}$/.test(formData.customer)) {
       newErrors.customerName = 'Lütfen listeden geçerli bir müşteri seçin';
     }
     // if (!formData.contactPerson.trim()) newErrors.contactPerson = 'İletişim kişisi zorunludur';
@@ -312,8 +312,8 @@ export default function AddProject() {
         contactPerson: formData.contactPerson,
         contactEmail: formData.contactEmail,
         contactPhone: formData.contactPhone,
-        notes: formData.notes.trim() || undefined
-        // Not: Budget field'ı backend model'inde henüz yok, ileride eklenebilir
+        notes: formData.notes.trim() || undefined,
+        budget: canViewBudget && formData.budget ? Number(formData.budget) : undefined
       };
       await createProject(projectData as any);
 

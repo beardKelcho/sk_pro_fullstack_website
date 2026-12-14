@@ -11,6 +11,15 @@ describe('Müşteri Yönetimi', () => {
   beforeEach(() => {
     cy.loginAsAdmin();
     cy.url({ timeout: 20000 }).should('include', '/admin');
+    cy.request('POST', `${Cypress.env('NEXT_PUBLIC_API_URL') || 'http://localhost:5001/api'}/clients`, {
+      name: 'Test Müşteri', companyName: 'Test Firma', email: `customer-${Date.now()}@example.com`,
+    }).its('body').as('testCustomer');
+  });
+
+  afterEach(() => {
+    cy.get('@testCustomer').then((customer: any) => {
+      cy.request('DELETE', `${Cypress.env('NEXT_PUBLIC_API_URL') || 'http://localhost:5001/api'}/clients/${customer._id}`);
+    });
   });
 
   describe('Müşteri Listesi', () => {
@@ -71,14 +80,14 @@ describe('Müşteri Yönetimi', () => {
       cy.get('body', { timeout: 15000 }).should('be.visible');
 
       // Görüntüle linki - gerçek assertion ile
-      cy.get('a[href*="/customers/view"], table tbody tr', { timeout: 10000 })
+      cy.get('a[href*="/clients/view"]', { timeout: 10000 })
         .first()
         .should('exist')
         .scrollIntoView()
         .should('be.visible')
         .click({ force: true });
       
-      cy.url({ timeout: 15000 }).should('include', '/customers/view');
+      cy.url({ timeout: 15000 }).should('include', '/clients/view');
     });
 
     it('müşteri düzenleme sayfası açılmalı', () => {

@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { useAnalyticsDashboard } from '@/services/analyticsService';
 import LoadingSpinner from '@/components/common/LoadingSpinner';
+import { recentDays, dayBoundary } from '@/utils/dateRange';
 import { toast } from 'react-toastify';
 import dynamic from 'next/dynamic';
 
@@ -10,8 +11,6 @@ const AnalyticsCharts = dynamic(() => import('@/components/admin/AnalyticsCharts
   ssr: false,
   loading: () => <div className="h-96 w-full bg-gray-100 dark:bg-gray-800 animate-pulse rounded-xl"></div>
 });
-
-const toIsoDate = (d: Date) => d.toISOString().slice(0, 10);
 
 const downloadJson = (filename: string, data: unknown) => {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' });
@@ -22,25 +21,40 @@ const downloadJson = (filename: string, data: unknown) => {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
 export default function AnalyticsPage() {
-  const today = useMemo(() => new Date(), []);
-  const [to, setTo] = useState(toIsoDate(today));
-  const [from, setFrom] = useState(toIsoDate(new Date(today.getTime() - 180 * 24 * 60 * 60 * 1000)));
-
-  const { data, isLoading, error, refetch, isFetching } = useAnalyticsDashboard({ from, to });
+  const [applied, setApplied] = useState(() => recentDays(180));
+  const [from, setFrom] = useState(applied.from);
+  const [to, setTo] = useState(applied.to);
+  const changed = from !== applied.from || to !== applied.to;
+  const { data, isLoading, error, refetch, isFetching } = useAnalyticsDashboard({
+    from: dayBoundary(applied.from), to: dayBoundary(applied.to, true),
+  });
 
   const handleQuickRange = (days: number) => {
-    const end = new Date();
-    const start = new Date(end.getTime() - days * 24 * 60 * 60 * 1000);
-    setTo(toIsoDate(end));
-    setFrom(toIsoDate(start));
+    const next = recentDays(days);
+    setTo(next.to);
+    setFrom(next.from);
+    setApplied(next);
+  };
+
+  const applyRange = () => {
+    if (!from || !to || from > to) {
+      toast.error('Geçerli bir başlangıç ve bitiş tarihi seçin.');
+      return;
+    }
+    if (Date.parse(dayBoundary(to, true)) - Date.parse(dayBoundary(from)) > 365 * 86_400_000) {
+      toast.error('En fazla 365 günlük bir aralık seçin.');
+      return;
+    }
+    if (changed) setApplied({ from, to });
+    else void refetch();
   };
 
   const handleExport = () => {
-    if (!data) return;
+    if (!data || changed || isFetching) return;
     downloadJson(`analytics-${from}-to-${to}.json`, data);
     toast.success('JSON export indirildi');
   };
@@ -108,7 +122,7 @@ export default function AnalyticsPage() {
         <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 w-full">
             <div>
-              <label className="block text-xs text-gray-600 dark:text-gray-300 mb-1">From</label>
+              <label className="block text-xs text-gray-600 dark:text-gray-300 mb-1">Başlangıç</label>
               <input
                 type="date"
                 value={from}
@@ -117,7 +131,7 @@ export default function AnalyticsPage() {
               />
             </div>
             <div>
-              <label className="block text-xs text-gray-600 dark:text-gray-300 mb-1">To</label>
+              <label className="block text-xs text-gray-600 dark:text-gray-300 mb-1">Bitiş</label>
               <input
                 type="date"
                 value={to}
@@ -128,7 +142,7 @@ export default function AnalyticsPage() {
             <div className="flex gap-2 items-end">
               <button
                 type="button"
-                onClick={() => refetch()}
+                onClick={applyRange}
                 className="px-4 py-2 rounded-lg bg-[#0066CC] dark:bg-primary-light text-white hover:bg-[#0055AA] dark:hover:bg-primary disabled:opacity-50"
                 disabled={isFetching}
               >
@@ -137,6 +151,7 @@ export default function AnalyticsPage() {
               <button
                 type="button"
                 onClick={handleExport}
+                disabled={changed || isFetching}
                 className="px-4 py-2 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-900 dark:text-white hover:bg-gray-200 dark:hover:bg-gray-600"
               >
                 JSON Export

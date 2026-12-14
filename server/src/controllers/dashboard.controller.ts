@@ -213,7 +213,7 @@ export const getDashboardCharts = async (req: Request, res: Response) => {
       {
         $group: {
           _id: '$status',
-          count: { $sum: 1 }
+          count: { $sum: '$quantity' }
         }
       }
     ]);

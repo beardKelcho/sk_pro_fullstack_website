@@ -4,36 +4,14 @@ import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getAuditLogs, AuditLogFilters } from '@/services/auditLogService';
 
-const actionLabels: Record<string, string> = {
-  'CREATE': 'Oluşturuldu',
-  'UPDATE': 'Güncellendi',
-  'DELETE': 'Silindi',
-  'VIEW': 'Görüntülendi',
-  'EXPORT': 'Dışa Aktarıldı',
-  'LOGIN': 'Giriş Yapıldı',
-  'LOGOUT': 'Çıkış Yapıldı',
-  'PERMISSION_CHANGE': 'Yetki Değiştirildi',
-};
-
-const resourceLabels: Record<string, string> = {
-  'Equipment': 'Ekipman',
-  'Project': 'Proje',
-  'Task': 'Görev',
-  'User': 'Kullanıcı',
-  'Client': 'Müşteri',
-  'Maintenance': 'Bakım',
-  'SiteImage': 'Site Resmi',
-  'SiteContent': 'Site İçeriği',
-  'QRCode': 'QR Kod',
-  'Notification': 'Bildirim',
-  'System': 'Sistem',
-};
+import { actionLabels, resourceLabels } from '@/config/auditLabels';
 
 const actionColors: Record<string, string> = {
   'CREATE': 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-400',
   'UPDATE': 'bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-400',
   'DELETE': 'bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-400',
   'VIEW': 'bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-300',
+  'IMPORT': 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900/30 dark:text-cyan-400',
   'EXPORT': 'bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-400',
   'LOGIN': 'bg-indigo-100 dark:bg-indigo-900/30 text-indigo-800 dark:text-indigo-400',
   'LOGOUT': 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-400',

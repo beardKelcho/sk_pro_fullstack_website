@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import inventoryService, { Category, InventoryItem } from '@/services/inventoryService';
+import inventoryService, { Category, InventoryItem, Location } from '@/services/inventoryService';
 import { toast } from 'react-toastify';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, X, Check, Loader2 } from 'lucide-react';
@@ -10,22 +10,24 @@ interface EditItemModalProps {
     onSuccess: () => void;
     item: InventoryItem | null;
     categories: Category[];
+    locations: Location[];
     onCategoriesChange?: (categories: Category[]) => void;
 }
 
-const EditItemModal: React.FC<EditItemModalProps> = ({ isOpen, onClose, onSuccess, item, categories, onCategoriesChange }) => {
+const EditItemModal: React.FC<EditItemModalProps> = ({ isOpen, onClose, onSuccess, item, categories, locations, onCategoriesChange }) => {
     const [formData, setFormData] = useState({
         name: '',
         category: '',
         serialNumber: '',
         brand: '',
         model: '',
-        quantity: 1,
+        quantity: 1 as number | '',
         trackingType: 'BULK' as 'BULK' | 'SERIALIZED',
-        criticalStockLevel: 0,
+        criticalStockLevel: 0 as number | '',
         status: 'AVAILABLE',
         subComponents: [] as any[]
     });
+    const [location, setLocation] = useState('');
     const [loading, setLoading] = useState(false);
 
     // Inline category creation state
@@ -40,9 +42,11 @@ const EditItemModal: React.FC<EditItemModalProps> = ({ isOpen, onClose, onSucces
 
     useEffect(() => {
         if (isOpen && item) {
+            const currentLocation = typeof item.location === 'string' ? item.location : item.location?._id;
+            setLocation(currentLocation === 'warehouse' ? '' : currentLocation || '');
             setFormData({
                 name: item.name,
-                category: typeof item.category === 'object' ? item.category._id : item.category,
+                category: typeof item.category === 'object' ? item.category?._id || '' : item.category,
                 serialNumber: item.serialNumber || '',
                 brand: item.brand || '',
                 model: item.model || '',
@@ -82,7 +86,10 @@ const EditItemModal: React.FC<EditItemModalProps> = ({ isOpen, onClose, onSucces
         if (!item) return;
         setLoading(true);
         try {
-            await inventoryService.updateItem(item._id, formData as any);
+            await inventoryService.updateItem(item._id, {
+                ...formData,
+                ...(location && item.status !== 'IN_USE' ? { location } : {}),
+            } as Partial<InventoryItem>);
             toast.success('Ürün başarıyla güncellendi');
             onSuccess();
             onClose();
@@ -157,7 +164,7 @@ const EditItemModal: React.FC<EditItemModalProps> = ({ isOpen, onClose, onSucces
                                     <div className="flex gap-2">
                                         <select
                                             className="flex-1 px-3 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none"
-                                            value={formData.category}
+                                            required value={formData.category}
                                             onChange={e => setFormData({ ...formData, category: e.target.value })}
                                         >
                                             <option value="">Seçiniz</option>
@@ -200,6 +207,17 @@ const EditItemModal: React.FC<EditItemModalProps> = ({ isOpen, onClose, onSucces
                             </div>
                         </div>
 
+                        {item?.status !== 'IN_USE' && locations.length > 0 && (
+                            <div>
+                                <label htmlFor="edit-location" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Konum</label>
+                                <select id="edit-location" value={location} onChange={e => setLocation(e.target.value)}
+                                    className="w-full px-3 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white">
+                                    <option value="" disabled>Ana Depo</option>
+                                    {locations.map(loc => <option value={loc._id} key={loc._id}>{loc.name}</option>)}
+                                </select>
+                            </div>
+                        )}
+
                         {/* Tracking Type Toggle */}
                         <div>
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Takip Tipi</label>
@@ -209,6 +227,7 @@ const EditItemModal: React.FC<EditItemModalProps> = ({ isOpen, onClose, onSucces
                                     className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${formData.trackingType === 'BULK'
                                         ? 'bg-white dark:bg-gray-600 text-blue-600 dark:text-white shadow-sm'
                                         : 'text-gray-500 dark:text-gray-400'}`}
+                                    disabled={item?.status === 'IN_USE'}
                                     onClick={() => setFormData({ ...formData, trackingType: 'BULK', serialNumber: '' })}
                                 >
                                     Adetli (Bulk)
@@ -218,6 +237,7 @@ const EditItemModal: React.FC<EditItemModalProps> = ({ isOpen, onClose, onSucces
                                     className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${formData.trackingType === 'SERIALIZED'
                                         ? 'bg-white dark:bg-gray-600 text-blue-600 dark:text-white shadow-sm'
                                         : 'text-gray-500 dark:text-gray-400'}`}
+                                    disabled={item?.status === 'IN_USE'}
                                     onClick={() => setFormData({ ...formData, trackingType: 'SERIALIZED', quantity: 1 })}
                                 >
                                     Seri No (Serialized)
@@ -233,7 +253,7 @@ const EditItemModal: React.FC<EditItemModalProps> = ({ isOpen, onClose, onSucces
                                     <input
                                         type="text"
                                         className="w-full px-3 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none"
-                                        placeholder="SN-12345678"
+                                        required placeholder="SN-12345678"
                                         value={formData.serialNumber}
                                         onChange={e => setFormData({ ...formData, serialNumber: e.target.value })}
                                     />
@@ -244,21 +264,22 @@ const EditItemModal: React.FC<EditItemModalProps> = ({ isOpen, onClose, onSucces
                                     <div>
                                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Stok Adedi *</label>
                                         <input
-                                            type="number"
-                                            min="1"
+                                            type="number" required step="1"
+                                            min="0"
+                                            disabled={item?.status !== 'AVAILABLE'}
                                             className="w-full px-3 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none"
                                             value={formData.quantity}
-                                            onChange={e => setFormData({ ...formData, quantity: parseInt(e.target.value) || 1 })}
+                                            onChange={e => setFormData({ ...formData, quantity: e.target.value === '' ? '' : e.target.valueAsNumber })}
                                         />
                                     </div>
                                     <div>
                                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Kritik Stok Limiti</label>
                                         <input
-                                            type="number"
+                                            type="number" required step="1"
                                             min="0"
                                             className="w-full px-3 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none"
                                             value={formData.criticalStockLevel}
-                                            onChange={e => setFormData({ ...formData, criticalStockLevel: parseInt(e.target.value) || 0 })}
+                                            onChange={e => setFormData({ ...formData, criticalStockLevel: e.target.value === '' ? '' : e.target.valueAsNumber })}
                                         />
                                     </div>
                                 </div>
@@ -270,11 +291,12 @@ const EditItemModal: React.FC<EditItemModalProps> = ({ isOpen, onClose, onSucces
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Durum</label>
                             <select
                                 className="w-full px-3 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none"
+                                disabled={item?.status === 'IN_USE'}
                                 value={formData.status}
                                 onChange={e => setFormData({ ...formData, status: e.target.value })}
                             >
                                 <option value="AVAILABLE">Müsait</option>
-                                <option value="IN_USE">Kullanımda</option>
+                                <option value="IN_USE" disabled>Kullanımda</option>
                                 <option value="MAINTENANCE">Bakımda</option>
                                 <option value="RETIRED">Emekli</option>
                                 <option value="MISSING">Kayıp</option>

@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { SiteContent } from '../models/SiteContent';
+import { SiteContent, ISiteContent } from '../models/SiteContent';
 import SiteImage from '../models/SiteImage';
 import { AppError } from '../types/common';
 import logger from '../utils/logger';
@@ -116,6 +116,7 @@ class SiteService {
             return finalUrl;
         }
 
+        if (existingUrl && (existingUrl.startsWith('/uploads/') || /^https?:\/\//i.test(existingUrl))) return existingUrl;
         // Priority 2: Reconstruct from filename or fix broken URL
         if (filename && !filename.startsWith('http')) {
             let cleanFilename = filename.split('/').pop() || filename;
@@ -217,6 +218,8 @@ class SiteService {
         if (!imagePlainObj) return imagePlainObj;
 
         const fix = (filename: string | undefined, existingUrl: string | undefined, category: string) => {
+            if (existingUrl?.startsWith('/uploads/')) return existingUrl;
+            if (existingUrl && /^https?:\/\//i.test(existingUrl) && !existingUrl.includes('cloudinary.com')) return existingUrl;
             // Reusing buildStrictUrl logic but slightly adapted for category detection
             if (existingUrl && existingUrl.includes('cloudinary.com')) {
                 // ... same https fix ...
@@ -309,11 +312,11 @@ class SiteService {
             }
         }
 
-        const content = await SiteContent.findOne({ section: normalized, isActive: true }).select('-__v').lean();
+        const content = await SiteContent.findOne({ section: normalized as ISiteContent['section'], isActive: true }).select('-__v').lean();
 
         if (!content) return null;
 
-        const docObj = { ...(content as Record<string, unknown>) };
+        const docObj = { ...(content as unknown as Record<string, unknown>) };
         docObj.data = await this.fixContentUrls(docObj.data);
 
         if (redisClient) {
@@ -335,7 +338,7 @@ class SiteService {
             }
         }
 
-        let siteContent = await SiteContent.findOne({ section });
+        let siteContent = await SiteContent.findOne({ section: section as ISiteContent['section'] });
 
         if (siteContent) {
             // Use 'data' instead of 'content'
@@ -347,7 +350,7 @@ class SiteService {
             await siteContent.save();
         } else {
             siteContent = await SiteContent.create({
-                section,
+                section: section as ISiteContent['section'],
                 data: contentData,
                 // order: order || 0, // removed
                 isActive: isActive !== undefined ? isActive : true
@@ -437,15 +440,15 @@ class SiteService {
         if (!mongoose.Types.ObjectId.isValid(id)) throw new AppError('Geçersiz ID', 400);
         const image = await SiteImage.findById(id).select('-__v').lean();
         if (!image) throw new AppError('Resim bulunamadı', 404);
-        return this.fixImageUrls(image as Record<string, unknown>);
+        return this.fixImageUrls(image as unknown as Record<string, unknown>);
     }
 
-    async createImage(data: { filename: string, originalName: string, path: string, url: string, category?: string, order?: number }): Promise<Record<string, unknown>> {
+    async createImage(data: { filename: string, originalName: string, path: string, url: string, category?: string, order?: number, isActive?: boolean }): Promise<Record<string, unknown>> {
         const image = await SiteImage.create({
             ...data,
-            category: data.category || 'gallery',
+            category: (data.category || 'gallery') as import('../models/SiteImage').ISiteImage['category'],
             order: data.order || 0,
-            isActive: true
+            isActive: data.isActive ?? true
         });
 
         await this.invalidateCache('site:images*');

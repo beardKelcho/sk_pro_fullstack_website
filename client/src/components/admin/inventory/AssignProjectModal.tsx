@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
 import inventoryService, { InventoryItem } from '@/services/inventoryService';
-import { getAllProjects } from '@/services/projectService';
+import { getOpenProjects, type Project } from '@/services/projectService';
 import { toast } from 'react-toastify';
 
 interface AssignProjectModalProps {
@@ -14,12 +14,12 @@ interface AssignProjectModalProps {
 }
 
 export default function AssignProjectModal({ isOpen, onClose, onSuccess, item }: AssignProjectModalProps) {
-    const [projects, setProjects] = useState<any[]>([]);
+    const [projects, setProjects] = useState<Project[]>([]);
     const [loading, setLoading] = useState(false);
     const [submitting, setSubmitting] = useState(false);
 
     const [selectedProject, setSelectedProject] = useState('');
-    const [quantity, setQuantity] = useState(1);
+    const [quantity, setQuantity] = useState<number | ''>(1);
 
     useEffect(() => {
         if (isOpen) {
@@ -32,12 +32,7 @@ export default function AssignProjectModal({ isOpen, onClose, onSuccess, item }:
     const fetchProjects = async () => {
         setLoading(true);
         try {
-            const res = await getAllProjects();
-            // getAllProjects returns { projects: [...] } or { success: true, data: [...] } depending on backend.
-            // Based on projectService typs, it returns { projects: ... }.
-            // Based on typical controller, res.data.
-            // Let's try to handle both or generic.
-            setProjects((res as any).projects || (res as any).data || []);
+            setProjects(await getOpenProjects());
         } catch (error) {
             logger.error(error instanceof Error ? error.message : String(error), { error });
             toast.error('Projeler yüklenemedi');
@@ -50,12 +45,13 @@ export default function AssignProjectModal({ isOpen, onClose, onSuccess, item }:
         e.preventDefault();
         if (!item || !selectedProject) return;
 
+        if (quantity === '' || submitting) return;
         setSubmitting(true);
         try {
             await inventoryService.assignToProject({
                 equipmentId: item._id,
                 projectId: selectedProject,
-                quantity: quantity
+                quantity
             });
             toast.success('Ekipman projeye atandı');
             onSuccess();
@@ -119,12 +115,12 @@ export default function AssignProjectModal({ isOpen, onClose, onSuccess, item }:
                                     Miktar
                                 </label>
                                 <input
-                                    type="number"
+                                    type="number" required step="1"
                                     min="1"
                                     max={item.quantity}
                                     className="w-full rounded-lg border border-gray-300 dark:border-gray-600 px-3 py-2 dark:bg-gray-700 dark:text-white"
                                     value={quantity}
-                                    onChange={e => setQuantity(Number(e.target.value))}
+                                    onChange={e => setQuantity(e.target.value === '' ? '' : e.target.valueAsNumber)}
                                 />
                             </div>
                         )}

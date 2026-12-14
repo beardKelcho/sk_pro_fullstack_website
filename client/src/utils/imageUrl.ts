@@ -63,68 +63,17 @@ export const getImageUrl = (options: ImageUrlOptions | string | null | undefined
   const normalized: ImageUrlOptions = typeof options === 'string' ? { imageId: options } : options;
   const { imageId, image, fallback } = normalized;
 
-  // 1. ÖNCELİK: Eğer resim objesinde zaten absolute bir URL varsa, onu kullan.
-  // Backend'de "Strict Mode" ile Cloudinary URL'leri zorlandı, frontend bunu ezmemeli.
-  // Bu kontrolü EN BAŞA alıyoruz, çünkü Carousel gibi komponentler hem imageId hem image objesi gönderebilir.
-  // Eğer image objesi varsa ve içinde valid URL varsa, imageId'ye bakmaksızın bunu kullanmalıyız.
-  if (image && image.url && (image.url.startsWith('http://') || image.url.startsWith('https://'))) {
-    return image.url;
+  const url = image?.url || imageId;
+  if (url && /^https?:\/\//i.test(url)) return url;
+
+  const id = imageId || image?._id || image?.id;
+  if (id && /^(?:[0-9a-f]{24}|[0-9]+)$/i.test(id)) {
+    return `${getBaseUrl()}/api/site-images/public/${id}/image`;
   }
 
-  // If imageId is provided, use it directly
-  if (imageId) {
-    // Check if it's actually a URL
-    if (imageId.startsWith('http://') || imageId.startsWith('https://') || imageId.startsWith('/uploads/')) {
-      return imageId;
-    }
-
-    // Legacy ID support removed to enforce Cloudinary. 
-    // If it's not a URL (checked above), it's invalid for our new strict mode.
-    return fallback || '';
-  }
-
-  // If image object is provided (and didn't match absolute URL above)
-  if (image) {
-    // 2. Try to use ID for local proxying (fallback)
-    const dbId = image._id || image.id;
-    if (dbId && typeof dbId === 'string' && dbId.trim() !== '' && dbId.length >= 12) {
-      // Next.js internal hash pattern'i kontrolü
-      const isOnlyHex = /^[0-9a-f]+$/i.test(dbId);
-      if (isOnlyHex && dbId.length >= 12 && dbId.length <= 32) {
-        // Bu bir MongoDB ObjectId - Relative path kullan (Next.js rewrites proxy eder)
-        return `/api/site-images/public/${dbId}/image`;
-      }
-    }
-
-    // Fallback to URL, path, or filename
-    let imageUrl = image.url || '';
-    if (!imageUrl && image.path) {
-      imageUrl = image.path;
-    }
-    if (!imageUrl && image.filename) {
-      imageUrl = `/uploads/site-images/${image.filename}`;
-    }
-
-    if (!imageUrl || imageUrl.trim() === '') {
-      // Eğer fallback varsa onu kullan, yoksa boş string döndür
-      return fallback || '';
-    }
-
-    // Eğer zaten full URL ise (http/https ile başlıyorsa), olduğu gibi döndür
-    if (imageUrl.startsWith('http://') || imageUrl.startsWith('https://')) {
-      return imageUrl;
-    }
-
-    // Relative path ise olduğu gibi döndür (Next.js rewrites proxy eder)
-    // /uploads/ ile başlıyorsa veya / ile başlıyorsa relative path olarak kullan
-    if (imageUrl.startsWith('/')) {
-      return imageUrl;
-    }
-
-    // Relative path değilse, / ekle
-    return `/${imageUrl}`;
-  }
-
-  return fallback || '';
+  const path = image?.url || image?.path || (imageId?.startsWith('/') ? imageId : undefined)
+    || (image?.filename ? `/uploads/site-images/${image.filename}` : undefined);
+  if (!path || path.startsWith('//')) return fallback || '';
+  const relative = path.startsWith('/') ? path : `/${path}`;
+  return relative.startsWith('/uploads/') || relative.startsWith('/api/') ? getBaseUrl() + relative : relative;
 };
-

@@ -1,6 +1,10 @@
+import { canEdit } from '../auth/editPermissions';
+import { useAuth } from '../auth/AuthContext';
+import { isOnline } from '../services/offlineService';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Modal,
   RefreshControl,
@@ -13,8 +17,26 @@ import {
 import { getTasks, getTaskById, updateTask, Task, TasksResponse } from '../api/tasks';
 import { PrimaryButton } from '../components/PrimaryButton';
 
+const statusLabels = {
+  TODO: 'Yapılacak', IN_PROGRESS: 'Devam ediyor', COMPLETED: 'Tamamlandı', CANCELLED: 'İptal edildi',
+} satisfies Record<Task['status'], string>;
+const priorityLabels = {
+  LOW: 'Düşük', MEDIUM: 'Orta', HIGH: 'Yüksek', URGENT: 'Acil',
+} satisfies Record<Task['priority'], string>;
+
 export const TasksScreen: React.FC = () => {
   const [tasks, setTasks] = useState<Task[]>([]);
+  const { user } = useAuth();
+  const editable = canEdit(user, 'task:update');
+  const pendingPage = React.useRef(false);
+  const latest = React.useRef(0);
+  const detailRequest = React.useRef(0);
+  const saving = React.useRef(false);
+  const closeDetails = () => {
+    if (saving.current) return;
+    detailRequest.current++;
+    setModalVisible(false);
+  };
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -25,9 +47,14 @@ export const TasksScreen: React.FC = () => {
   const [hasMore, setHasMore] = useState(true);
 
   const loadTasks = async (pageNum: number = 1, append: boolean = false) => {
+    if (append && pendingPage.current) return;
+    pendingPage.current = true;
+    const request = ++latest.current;
     try {
       setError(null);
       const data: TasksResponse = await getTasks({ page: pageNum, limit: 20, sort: '-createdAt' });
+      if (request !== latest.current) return;
+      setPage(pageNum);
       if (append) {
         setTasks((prev) => [...prev, ...data.tasks]);
       } else {
@@ -35,40 +62,59 @@ export const TasksScreen: React.FC = () => {
       }
       setHasMore(data.page < data.totalPages);
     } catch (err: unknown) {
+      if (request !== latest.current) return;
+      setHasMore(false);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       setError((err as any).response?.data?.message || (err instanceof Error ? err.message : 'Görevler yüklenemedi'));
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (request === latest.current) {
+        pendingPage.current = false;
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   };
 
   const handleRefresh = () => {
     setRefreshing(true);
-    setPage(1);
     loadTasks(1, false);
   };
 
   const loadMore = () => {
     if (!loading && hasMore) {
       const nextPage = page + 1;
-      setPage(nextPage);
       loadTasks(nextPage, true);
     }
   };
 
   const handleTaskPress = async (taskId: string) => {
+    const request = ++detailRequest.current;
+    setError(null);
     try {
+      const online = await isOnline();
+      if (request !== detailRequest.current) return;
+      if (!online) {
+        const cached = tasks.find(item => item._id === taskId);
+        if (cached) {
+          setSelectedTask(cached);
+          setModalVisible(true);
+          return;
+        }
+      }
       const response = await getTaskById(taskId);
+      if (request !== detailRequest.current) return;
       setSelectedTask(response.task);
       setModalVisible(true);
     } catch (err: unknown) {
+      if (request !== detailRequest.current) return;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       setError((err as any).response?.data?.message || (err instanceof Error ? err.message : 'Görev detayları yüklenemedi'));
     }
   };
 
   const handleStatusUpdate = async (taskId: string, newStatus: Task['status']) => {
+    if (!editable || saving.current) return;
+    saving.current = true;
     setUpdating(true);
     try {
       await updateTask(taskId, { status: newStatus });
@@ -78,9 +124,15 @@ export const TasksScreen: React.FC = () => {
       }
       setModalVisible(false);
     } catch (err: unknown) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      setError((err as any).response?.data?.message || (err instanceof Error ? err.message : 'Görev güncellenemedi'));
+      if (err instanceof Error && 'code' in err && err.code === 'OFFLINE_QUEUED') {
+        setModalVisible(false);
+        Alert.alert('Gönderim bekliyor', err.message);
+      } else {
+        const response = (err as { response?: { data?: { message?: string } } }).response;
+        Alert.alert('Güncelleme başarısız', response?.data?.message || 'Lütfen tekrar deneyin.');
+      }
     } finally {
+      saving.current = false;
       setUpdating(false);
     }
   };
@@ -123,7 +175,7 @@ export const TasksScreen: React.FC = () => {
           {item.title}
         </Text>
         <View style={[styles.statusBadge, { backgroundColor: getStatusColor(item.status) }]}>
-          <Text style={styles.statusText}>{item.status}</Text>
+          <Text style={styles.statusText}>{statusLabels[item.status]}</Text>
         </View>
       </View>
       {item.description && (
@@ -133,7 +185,7 @@ export const TasksScreen: React.FC = () => {
       )}
       <View style={styles.taskFooter}>
         <View style={[styles.priorityBadge, { backgroundColor: getPriorityColor(item.priority) }]}>
-          <Text style={styles.priorityText}>{item.priority}</Text>
+          <Text style={styles.priorityText}>{priorityLabels[item.priority]}</Text>
         </View>
         {item.dueDate && (
           <Text style={styles.dueDate}>
@@ -176,7 +228,7 @@ export const TasksScreen: React.FC = () => {
       />
 
       {/* Task Detail Modal */}
-      <Modal visible={modalVisible} animationType="slide" transparent>
+      <Modal visible={modalVisible} animationType="slide" transparent onRequestClose={closeDetails}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <ScrollView>
@@ -187,13 +239,13 @@ export const TasksScreen: React.FC = () => {
               <View style={styles.modalInfo}>
                 <Text style={styles.modalLabel}>Durum:</Text>
                 <Text style={[styles.modalValue, { color: getStatusColor(selectedTask?.status || 'TODO') }]}>
-                  {selectedTask?.status}
+                  {selectedTask && statusLabels[selectedTask.status]}
                 </Text>
               </View>
               <View style={styles.modalInfo}>
                 <Text style={styles.modalLabel}>Öncelik:</Text>
                 <Text style={[styles.modalValue, { color: getPriorityColor(selectedTask?.priority || 'MEDIUM') }]}>
-                  {selectedTask?.priority}
+                  {selectedTask && priorityLabels[selectedTask.priority]}
                 </Text>
               </View>
               {selectedTask?.assignedTo && (
@@ -217,38 +269,28 @@ export const TasksScreen: React.FC = () => {
                 </View>
               )}
 
+              {editable ? <>
               <Text style={styles.modalSectionTitle}>Durum Güncelle</Text>
               <View style={styles.statusButtons}>
-                {selectedTask?.status !== 'TODO' && (
-                  <PrimaryButton
-                    label="TODO"
-                    onPress={() => selectedTask && handleStatusUpdate(selectedTask._id, 'TODO')}
-                    style={[styles.statusButton, { backgroundColor: '#FFA500' }]}
-                    disabled={updating}
-                  />
-                )}
-                {selectedTask?.status !== 'IN_PROGRESS' && (
-                  <PrimaryButton
-                    label="IN_PROGRESS"
-                    onPress={() => selectedTask && handleStatusUpdate(selectedTask._id, 'IN_PROGRESS')}
-                    style={[styles.statusButton, { backgroundColor: '#0066CC' }]}
-                    disabled={updating}
-                  />
-                )}
-                {selectedTask?.status !== 'COMPLETED' && (
-                  <PrimaryButton
-                    label="COMPLETED"
-                    onPress={() => selectedTask && handleStatusUpdate(selectedTask._id, 'COMPLETED')}
-                    style={[styles.statusButton, { backgroundColor: '#00C49F' }]}
-                    disabled={updating}
-                  />
+                {selectedTask && (Object.keys(statusLabels) as Task['status'][]).map(status =>
+                  status !== selectedTask.status && (
+                    <PrimaryButton
+                      key={status}
+                      label={statusLabels[status]}
+                      onPress={() => handleStatusUpdate(selectedTask._id, status)}
+                      style={[styles.statusButton, { backgroundColor: getStatusColor(status) }]}
+                      disabled={updating}
+                    />
+                  )
                 )}
               </View>
+              </> : <Text style={styles.modalValue}>Bu kaydı yalnızca görüntüleyebilirsiniz.</Text>}
               {updating && <ActivityIndicator color="#00C49F" style={{ marginTop: 12 }} />}
             </ScrollView>
             <PrimaryButton
               label="Kapat"
-              onPress={() => setModalVisible(false)}
+              onPress={closeDetails}
+              disabled={updating}
               style={{ marginTop: 16, backgroundColor: '#1B2A44' }}
             />
           </View>

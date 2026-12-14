@@ -1,4 +1,5 @@
-import { VersionHistory, Equipment, Project } from '../models';
+import { VersionHistory, Equipment } from '../models';
+import { AppError } from '../types/common';
 import mongoose from 'mongoose';
 import logger from './logger';
 
@@ -20,39 +21,19 @@ export const createVersionHistory = async (
   oldData: unknown,
   newData: unknown,
   changedBy: mongoose.Types.ObjectId,
-  comment?: string
+  comment?: string,
+  session?: mongoose.ClientSession
 ): Promise<void> => {
-  try {
-    // Son versiyonu bul
-    const lastVersion = await VersionHistory.findOne({
-      resource,
-      resourceId,
-    })
-      .sort({ version: -1 })
-      .lean();
-
-    const nextVersion = lastVersion ? lastVersion.version + 1 : 1;
-
-    // Değişiklikleri çıkar
-    const changes = extractChanges(oldData, newData);
-
-    // Versiyon geçmişi oluştur
-    await VersionHistory.create({
-      resource,
-      resourceId,
-      version: nextVersion,
-      data: newData, // Tam snapshot
-      changes,
-      changedBy,
-      changedAt: new Date(),
-      comment,
-    });
-
-    logger.info(`Versiyon geçmişi oluşturuldu: ${resource} ${resourceId} v${nextVersion}`);
-  } catch (error) {
-    logger.error('Versiyon geçmişi oluşturma hatası:', error);
-    // Hata olsa bile devam et - versiyon geçmişi kritik değil
+  const lastVersion = await VersionHistory.findOne({ resource, resourceId })
+    .sort({ version: -1 }).session(session || null).lean();
+  let nextVersion = lastVersion ? lastVersion.version + 1 : 1;
+  // Preserve the pre-update state for records created before history was enabled.
+  if (!lastVersion && oldData) {
+    await VersionHistory.create([{ resource, resourceId, version: nextVersion++, data: oldData,
+      changes: [], changedBy, comment: 'İlk kayıtlı durum' }], { session });
   }
+  await VersionHistory.create([{ resource, resourceId, version: nextVersion, data: newData,
+    changes: extractChanges(oldData, newData), changedBy, comment }], { session });
 };
 
 /**
@@ -109,72 +90,49 @@ export const rollbackToVersion = async (
   version: number,
   rolledBackBy: mongoose.Types.ObjectId
 ): Promise<boolean> => {
+  if (!Number.isSafeInteger(version) || version < 1) throw new AppError('Geçersiz versiyon numarası', 400);
+  const session = await mongoose.startSession();
+  const effects: Array<() => Promise<unknown>> = [];
   try {
-    // Versiyonu bul
-    const versionHistory = await VersionHistory.findOne({
-      resource,
-      resourceId,
-      version,
-    });
-
-    if (!versionHistory) {
-      throw new Error('Versiyon bulunamadı');
-    }
-
-    // Resource model'ini bul
-    let Model: unknown;
-    switch (resource) {
-      case 'Equipment':
-        Model = Equipment;
-        break;
-      case 'Project':
-        Model = Project;
-        break;
-      default:
-        throw new Error('Desteklenmeyen resource tipi');
-    }
-
-    // Mevcut veriyi al
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const currentData = await (Model as any).findById(resourceId);
-    if (!currentData) {
-      throw new Error('Resource bulunamadı');
-    }
-
-    // Versiyon verisini uygula (sadece değişen alanlar)
-    const versionData = versionHistory.data;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    Object.keys((versionData as any)).forEach((key) => {
-      if (!['_id', '__v', 'createdAt', 'updatedAt'].includes(key)) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (currentData as any)[key] = (versionData as any)[key];
+    await session.withTransaction(async () => {
+      effects.length = 0;
+      const snapshot = await VersionHistory.findOne({ resource, resourceId, version }).session(session);
+      if (!snapshot) throw new AppError('Versiyon bulunamadı', 404);
+      const data = snapshot.data as Record<string, unknown>;
+      if (resource === 'Project') {
+        // Reuse the normal transactional workflow, including stock returns and validation.
+        const { default: service } = await import('../services/project.service');
+        const fields = ['name', 'description', 'client', 'location', 'startDate', 'endDate', 'status',
+          'budget', 'manager', 'contactPerson', 'contactEmail', 'contactPhone', 'team', 'equipment'];
+        const restored: Record<string, unknown> = {};
+        for (const field of fields) restored[field] = data[field] ?? (['team', 'equipment'].includes(field) ? [] : null);
+        const referenceId = (value: unknown): string => String((value as { _id?: unknown })?._id || value);
+        for (const field of ['client', 'manager']) if (restored[field]) restored[field] = referenceId(restored[field]);
+        for (const field of ['team', 'equipment']) restored[field] = (restored[field] as unknown[]).map(referenceId);
+        await service.updateProject(String(resourceId), { ...restored, userId: String(rolledBackBy) }, session, effects);
+      } else if (resource === 'Equipment') {
+        const current = await Equipment.findById(resourceId).session(session);
+        if (!current) throw new AppError('Ekipman bulunamadı', 404);
+        // Historical stock assignments cannot be replayed as plain document writes.
+        for (const field of ['status', 'quantity', 'currentProject', 'sourceEquipment', 'location', 'trackingType']) {
+          if (JSON.stringify(current.get(field) ?? null) !== JSON.stringify(data[field] ?? null)) {
+            throw new AppError('Stok durumu değişmiş. Atama, iade veya sayım işlemini envanter ekranından yapın.', 409);
+          }
+        }
+        const oldData = current.toObject();
+        for (const field of ['name', 'brand', 'model', 'description', 'notes', 'criticalStock']) current.set(field, data[field]);
+        await current.save({ session });
+        await createVersionHistory(resource, resourceId, oldData, current.toObject(), rolledBackBy, `Versiyon ${version} geri yüklendi`, session);
+      } else {
+        throw new AppError('Bu kayıt türü için sürüm geri yükleme desteklenmiyor', 400);
       }
+      await VersionHistory.updateOne({ _id: snapshot._id }, { isRolledBack: true }, { session });
     });
-
-    await currentData.save();
-
-    // Rollback'i versiyon geçmişine kaydet
-    await createVersionHistory(
-      resource,
-      resourceId,
-      currentData.toObject(),
-      versionData,
-      rolledBackBy,
-      `Rollback to version ${version}`
-    );
-
-    // Rollback flag'i set et
-    await VersionHistory.updateOne(
-      { _id: versionHistory._id },
-      { isRolledBack: true }
-    );
-
-    logger.info(`Rollback yapıldı: ${resource} ${resourceId} -> v${version}`);
+    for (const effect of effects) {
+      try { await effect(); } catch (error) { logger.error('Sürüm geri yüklendi; senkronizasyon başarısız', error); }
+    }
     return true;
-  } catch (error) {
-    logger.error('Rollback hatası:', error);
-    throw error;
-  }
+  } finally { await session.endSession(); }
 };
 
 /**

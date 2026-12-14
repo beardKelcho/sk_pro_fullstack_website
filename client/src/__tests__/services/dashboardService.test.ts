@@ -1,12 +1,8 @@
 import { getDashboardStats, getDashboardCharts } from '@/services/dashboardService';
 import apiClient from '@/services/api/axios';
-import { handleApiError } from '@/utils/apiErrorHandler';
-import logger from '@/utils/logger';
 
 // Mock dependencies
 jest.mock('@/services/api/axios');
-jest.mock('@/utils/apiErrorHandler');
-jest.mock('@/utils/logger');
 
 describe('dashboardService', () => {
   beforeEach(() => {
@@ -37,12 +33,9 @@ describe('dashboardService', () => {
     it('should handle API errors', async () => {
       const mockError = new Error('API Error');
       (apiClient.get as jest.Mock).mockRejectedValue(mockError);
-      (handleApiError as jest.Mock).mockReturnValue(mockError);
 
-      await expect(getDashboardStats()).rejects.toThrow();
+      await expect(getDashboardStats()).rejects.toBe(mockError);
 
-      expect(handleApiError).toHaveBeenCalledWith(mockError);
-      expect(logger.error).toHaveBeenCalled();
     });
   });
 
@@ -81,12 +74,9 @@ describe('dashboardService', () => {
     it('should handle API errors', async () => {
       const mockError = new Error('API Error');
       (apiClient.get as jest.Mock).mockRejectedValue(mockError);
-      (handleApiError as jest.Mock).mockReturnValue(mockError);
 
-      await expect(getDashboardCharts(30)).rejects.toThrow();
+      await expect(getDashboardCharts(30)).rejects.toBe(mockError);
 
-      expect(handleApiError).toHaveBeenCalledWith(mockError);
-      expect(logger.error).toHaveBeenCalled();
     });
   });
 });

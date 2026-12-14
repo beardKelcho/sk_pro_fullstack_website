@@ -61,13 +61,13 @@ export default function ClientList() {
         const formattedClients = Array.isArray(clientsList) ? clientsList.map((item: any) => ({
           id: item._id || item.id,
           name: item.name,
-          contactPerson: item.name, // Backend'de contactPerson yok, name kullanıyoruz
+          contactPerson: item.contactPerson || item.name,
           email: item.email || '',
           phone: item.phone || '',
           address: item.address || '',
-          industry: 'Diğer', // Backend'de industry yok
-          projectCount: 0, // Backend'den gelecek
-          status: 'Active' as 'Active' | 'Inactive',
+          industry: item.industry || 'Diğer',
+          projectCount: item.projectCount || 0,
+          status: (item.status === 'Inactive' || item.status === 'Pasif' ? 'Inactive' : 'Active') as 'Active' | 'Inactive',
           createdAt: item.createdAt || new Date().toISOString(),
           notes: item.notes || ''
         })) : [];
@@ -133,7 +133,7 @@ export default function ClientList() {
         </div>
         <div className="flex gap-2">
           <ExportButton
-            endpoint="/export/clients"
+            endpoint="/export?type=clients&format=csv"
             filename="clients-export.csv"
             label="Dışa Aktar"
           />

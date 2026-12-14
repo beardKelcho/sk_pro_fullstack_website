@@ -46,12 +46,14 @@ const ReportScheduleSchema = new Schema<IReportSchedule>(
       enum: ['DASHBOARD', 'EQUIPMENT', 'PROJECTS', 'TASKS', 'MAINTENANCE', 'ALL'],
       required: true,
     },
-    recipients: [{
-      type: String,
+    recipients: {
+      type: [{ type: String, trim: true, lowercase: true }],
+      validate: {
+        validator: (values: string[]) => values.length > 0 && values.every(value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)),
+        message: 'En az bir geçerli alıcı e-posta adresi gereklidir',
+      },
       required: true,
-      trim: true,
-      lowercase: true,
-    }],
+    },
     schedule: {
       frequency: {
         type: String,

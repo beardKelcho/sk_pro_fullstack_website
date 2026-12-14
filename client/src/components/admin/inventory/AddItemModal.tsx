@@ -19,11 +19,11 @@ const AddItemModal: React.FC<AddItemModalProps> = ({ isOpen, onClose, onSuccess,
         category: '',
         location: '',
         trackingType: 'BULK', // or 'SERIALIZED'
-        quantity: 1,
+        quantity: 1 as number | '',
         serialNumber: '',
         brand: '',
         model: '',
-        criticalStockLevel: 0,
+        criticalStockLevel: 0 as number | '',
         status: 'AVAILABLE',
         subComponents: [] as any[]
     });
@@ -32,6 +32,30 @@ const AddItemModal: React.FC<AddItemModalProps> = ({ isOpen, onClose, onSuccess,
     const [loading, setLoading] = useState(false);
 
     // Inline category creation
+    const [newWarehouse, setNewWarehouse] = useState<string | null>(null);
+    const [savingWarehouse, setSavingWarehouse] = useState(false);
+    const [addedLocations, setAddedLocations] = useState<Location[]>([]);
+
+    const createWarehouse = async () => {
+        const name = newWarehouse?.trim();
+        if (!name || savingWarehouse) return;
+        const existing = [...locations, ...addedLocations].find(loc =>
+            loc.type === 'WAREHOUSE' && loc.name.toLocaleLowerCase('tr') === name.toLocaleLowerCase('tr')
+        );
+        setSavingWarehouse(true);
+        try {
+            const warehouse = existing || (await inventoryService.createLocation({ name, type: 'WAREHOUSE' })).data;
+            if (!existing) setAddedLocations(prev => [...prev, warehouse]);
+            setFormData(prev => ({ ...prev, location: warehouse._id }));
+            setNewWarehouse(null);
+            toast.success(existing ? 'Mevcut depo seçildi' : 'Depo oluşturuldu');
+        } catch {
+            toast.error('Depo oluşturulamadı');
+        } finally {
+            setSavingWarehouse(false);
+        }
+    };
+
     const [showNewCat, setShowNewCat] = useState(false);
     const [newCatName, setNewCatName] = useState('');
     const [savingCat, setSavingCat] = useState(false);
@@ -87,13 +111,13 @@ const AddItemModal: React.FC<AddItemModalProps> = ({ isOpen, onClose, onSuccess,
 
     // Watch for "Custom PC" or similar categories
     useEffect(() => {
-        const selectedCat = categories.find(c => c._id === formData.category);
+        const selectedCat = localCategories.find(c => c._id === formData.category);
         if (selectedCat && (selectedCat.name.toLowerCase().includes('pc') || selectedCat.name.toLowerCase().includes('bilgisayar') || selectedCat.name.toLowerCase().includes('system'))) {
             setIsSystemBuilderActive(true);
         } else {
             setIsSystemBuilderActive(false);
         }
-    }, [formData.category, categories]);
+    }, [formData.category, localCategories]);
 
     const addSubComponent = () => {
         if (!subComponent.name || !subComponent.type) return;
@@ -112,6 +136,7 @@ const AddItemModal: React.FC<AddItemModalProps> = ({ isOpen, onClose, onSuccess,
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (loading || showNewCat || newWarehouse !== null) return;
         setLoading(true);
         try {
             await inventoryService.createItem(formData as any);
@@ -150,7 +175,7 @@ const AddItemModal: React.FC<AddItemModalProps> = ({ isOpen, onClose, onSuccess,
                                 <input
                                     type="text"
                                     className="w-full px-3 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white"
-                                    value={formData.name}
+                                    required value={formData.name}
                                     onChange={e => setFormData({ ...formData, name: e.target.value })}
                                 />
                             </div>
@@ -187,7 +212,7 @@ const AddItemModal: React.FC<AddItemModalProps> = ({ isOpen, onClose, onSuccess,
                                     <div className="flex gap-2">
                                         <select
                                             className="flex-1 px-3 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none"
-                                            value={formData.category}
+                                            required value={formData.category}
                                             onChange={e => setFormData({ ...formData, category: e.target.value })}
                                         >
                                             <option value="">Seçiniz</option>
@@ -228,16 +253,42 @@ const AddItemModal: React.FC<AddItemModalProps> = ({ isOpen, onClose, onSuccess,
 
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Konum *</label>
-                                <select
-                                    className="w-full px-3 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white"
-                                    value={formData.location}
-                                    onChange={e => setFormData({ ...formData, location: e.target.value })}
-                                >
-                                    <option value="">Seçiniz</option>
-                                    {locations.map(loc => (
-                                        <option key={loc._id} value={loc._id}>{loc.name} ({loc.type})</option>
-                                    ))}
-                                </select>
+                                {newWarehouse === null ? (
+                                    <div className="flex gap-2">
+                                        <select
+                                            aria-label="Konum"
+                                            className="w-full min-w-0 px-3 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                                            required value={formData.location}
+                                            onChange={e => setFormData({ ...formData, location: e.target.value })}
+                                        >
+                                            <option value="">Seçiniz</option>
+                                            {[...locations, ...addedLocations].map(loc => (
+                                                <option key={loc._id} value={loc._id}>{loc.name}</option>
+                                            ))}
+                                        </select>
+                                        <button type="button" aria-label="Yeni depo ekle" title="Yeni depo ekle"
+                                            className="p-2 text-blue-600 dark:text-blue-400" onClick={() => setNewWarehouse('')}>
+                                            <Plus className="w-4 h-4" />
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <div className="flex gap-2">
+                                        <input autoFocus placeholder="Yeni depo adı" value={newWarehouse} disabled={savingWarehouse}
+                                            className="flex-1 min-w-0 px-3 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                                            onChange={e => setNewWarehouse(e.target.value)}
+                                            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void createWarehouse(); } }}
+                                        />
+                                        <button type="button" aria-label="Depoyu kaydet" onClick={createWarehouse}
+                                            disabled={savingWarehouse || !newWarehouse.trim()}
+                                            className="p-2 bg-green-600 rounded-lg text-white disabled:opacity-50">
+                                            <Check className="w-4 h-4" />
+                                        </button>
+                                        <button type="button" aria-label="Depo eklemekten vazgeç" disabled={savingWarehouse}
+                                            onClick={() => setNewWarehouse(null)} className="p-2 text-gray-500 dark:text-gray-400">
+                                            <X className="w-4 h-4" />
+                                        </button>
+                                    </div>
+                                )}
                             </div>
 
                             <div>
@@ -275,7 +326,7 @@ const AddItemModal: React.FC<AddItemModalProps> = ({ isOpen, onClose, onSuccess,
                                     <input
                                         type="text"
                                         className="w-full px-3 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white"
-                                        placeholder="SN-12345678"
+                                        required placeholder="SN-12345678"
                                         value={formData.serialNumber}
                                         onChange={e => setFormData({ ...formData, serialNumber: e.target.value })}
                                     />
@@ -286,21 +337,21 @@ const AddItemModal: React.FC<AddItemModalProps> = ({ isOpen, onClose, onSuccess,
                                     <div>
                                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Stok Adedi *</label>
                                         <input
-                                            type="number"
+                                            type="number" required step="1"
                                             min="1"
                                             className="w-full px-3 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white"
                                             value={formData.quantity}
-                                            onChange={e => setFormData({ ...formData, quantity: parseInt(e.target.value) || 0 })}
+                                            onChange={e => setFormData({ ...formData, quantity: e.target.value === '' ? '' : e.target.valueAsNumber })}
                                         />
                                     </div>
                                     <div>
                                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Kritik Stok Uyarı Limiti</label>
                                         <input
-                                            type="number"
+                                            type="number" required step="1"
                                             min="0"
                                             className="w-full px-3 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white"
                                             value={formData.criticalStockLevel}
-                                            onChange={e => setFormData({ ...formData, criticalStockLevel: parseInt(e.target.value) || 0 })}
+                                            onChange={e => setFormData({ ...formData, criticalStockLevel: e.target.value === '' ? '' : e.target.valueAsNumber })}
                                         />
                                     </div>
                                 </div>
@@ -401,7 +452,7 @@ const AddItemModal: React.FC<AddItemModalProps> = ({ isOpen, onClose, onSuccess,
                             </button>
                             <button
                                 type="submit"
-                                disabled={loading}
+                                disabled={loading || showNewCat || newWarehouse !== null}
                                 className="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg disabled:opacity-50"
                             >
                                 {loading ? 'Ekleniyor...' : 'Kaydet'}

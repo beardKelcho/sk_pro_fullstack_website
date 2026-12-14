@@ -19,7 +19,7 @@ type RenderOutput = {
   };
 };
 
-const escapeHtml = (value: unknown): string => {
+export const escapeHtml = (value: unknown): string => {
   const str = value === null || value === undefined ? '' : String(value);
   return str
     .replace(/&/g, '&amp;')

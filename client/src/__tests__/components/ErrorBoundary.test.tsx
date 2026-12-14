@@ -46,7 +46,7 @@ describe('ErrorBoundary Component Testleri', () => {
     );
 
     expect(screen.getByText('Bir Hata Oluştu')).toBeInTheDocument();
-    expect(screen.getByText(/Beklenmeyen bir hata oluştu/)).toBeInTheDocument();
+    expect(screen.getByText("Test error")).toBeInTheDocument();
   });
 
   it('hata olduğunda errorTracker.captureException çağırmalı', () => {

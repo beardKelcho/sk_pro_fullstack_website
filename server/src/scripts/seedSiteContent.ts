@@ -51,7 +51,7 @@ const seedSiteContent = async () => {
                 isActive: true,
                 order: 0
             },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: 'after' }
         );
 
         // 2. SERVICES & EQUIPMENT (Unified Section)
@@ -99,7 +99,7 @@ const seedSiteContent = async () => {
                 },
                 isActive: true
             },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: 'after' }
         );
 
         // 3. ABOUT (Using 'about' key)
@@ -121,7 +121,7 @@ const seedSiteContent = async () => {
                 isActive: true,
                 order: 2
             },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: 'after' }
         );
 
         // 4. CONTACT
@@ -146,7 +146,7 @@ const seedSiteContent = async () => {
                 isActive: true,
                 order: 3
             },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: 'after' }
         );
 
         // 5. MAINTENANCE MODE — always force OFF for CI/test seeding
@@ -155,7 +155,7 @@ const seedSiteContent = async () => {
         await SystemSetting.findOneAndUpdate(
             { key: 'maintenance_mode' },
             { key: 'maintenance_mode', value: { isMaintenanceMode: false }, description: 'Site genel bakım modu ayarı' },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: 'after' }
         );
 
         // eslint-disable-next-line no-console

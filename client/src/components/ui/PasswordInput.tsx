@@ -10,6 +10,9 @@ interface PasswordInputProps {
   className?: string;
   placeholder?: string;
   required?: boolean;
+  minLength?: number;
+  maxLength?: number;
+  autoComplete?: string;
   error?: string;
   disabled?: boolean;
   autoHideTimeout?: number; // Otomatik kapanma süresi (milisaniye)
@@ -28,6 +31,9 @@ export default function PasswordInput({
   disabled = false,
   autoHideTimeout = 30000, // 30 saniye
   testId,
+  minLength,
+  maxLength,
+  autoComplete,
 }: PasswordInputProps) {
   const [showPassword, setShowPassword] = useState(false);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -68,6 +74,9 @@ export default function PasswordInput({
         onChange={onChange}
         disabled={disabled}
         required={required}
+        minLength={minLength}
+        maxLength={maxLength}
+        autoComplete={autoComplete}
         data-testid={testId}
         className={`pr-10 ${className}`}
         placeholder={placeholder}

@@ -40,10 +40,14 @@ export const buildClientUrl = (pathname: string, context = 'İstemci URL üretim
 export const getAllowedClientOrigins = (extraOrigins: Array<string | undefined> = []): string[] => {
   const origins = [
     getPrimaryClientOrigin(),
-    process.env.CORS_ORIGIN?.trim(),
+    ...(process.env.CORS_ORIGIN || '').split(',').map(normalizeOrigin),
     'https://skpro.com.tr',
     'https://www.skpro.com.tr',
     'app://.',
+    'app://-',
+    'capacitor://localhost',
+    'http://localhost',
+    'https://localhost',
     ...extraOrigins,
   ].filter(Boolean) as string[];
 

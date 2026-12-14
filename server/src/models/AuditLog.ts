@@ -4,7 +4,7 @@ export interface IAuditLog extends Document {
   user?: mongoose.Types.ObjectId | null; // User ID who performed the action (null for system actions)
   action: string; // CREATE, UPDATE, DELETE, VIEW, etc.
   resource: string; // Equipment, Project, Task, User, etc.
-  resourceId: mongoose.Types.ObjectId; // ID of the affected resource
+  resourceId?: mongoose.Types.ObjectId; // ID of the affected resource
   changes?: {
     field: string;
     oldValue: unknown;
@@ -30,16 +30,16 @@ const AuditLogSchema: Schema = new Schema(
     action: {
       type: String,
       required: true,
-      enum: ['CREATE', 'UPDATE', 'DELETE', 'VIEW', 'EXPORT', 'LOGIN', 'LOGOUT', 'PERMISSION_CHANGE'],
+      enum: ['CREATE', 'UPDATE', 'DELETE', 'VIEW', 'EXPORT', 'IMPORT', 'LOGIN', 'LOGOUT', 'PERMISSION_CHANGE'],
     },
     resource: {
       type: String,
       required: true,
-      enum: ['Equipment', 'Project', 'Task', 'User', 'Client', 'Maintenance', 'SiteImage', 'SiteContent', 'QRCode', 'Notification', 'System', 'PushSubscription', 'NotificationSettings', 'Widget'],
+      enum: ['Equipment', 'Project', 'Task', 'User', 'Client', 'Maintenance', 'SiteImage', 'SiteContent', 'QRCode', 'Notification', 'System', 'PushSubscription', 'NotificationSettings', 'Widget', 'Session', 'SavedSearch', 'ReportSchedule'],
     },
     resourceId: {
       type: Schema.Types.ObjectId,
-      required: true,
+      required: function (this: IAuditLog) { return !this.metadata?.scope; },
     },
     changes: [{
       field: String,

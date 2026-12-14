@@ -166,7 +166,7 @@ Cypress.Commands.add('checkTestEnvironment', () => {
 
   // Backend kontrolü (opsiyonel - başarısız olursa test devam eder)
   cy.request({
-    url: `${API_URL}/api/health`,
+    url: `${API_URL.replace(/\/api\/?$/, '')}/api/health`,
     failOnStatusCode: false,
     timeout: 5000,
   }).then((response) => {
@@ -175,8 +175,6 @@ Cypress.Commands.add('checkTestEnvironment', () => {
     } else {
       cy.log('✅ Backend çalışıyor');
     }
-  }).catch(() => {
-    cy.log('⚠️ Backend kontrolü başarısız - Test devam edecek');
   });
 
   // Frontend kontrolü (opsiyonel - başarısız olursa test devam eder)
@@ -190,8 +188,6 @@ Cypress.Commands.add('checkTestEnvironment', () => {
     } else {
       cy.log('✅ Frontend erişilebilir');
     }
-  }).catch(() => {
-    cy.log('⚠️ Frontend kontrolü başarısız - Test devam edecek');
   });
 });
 

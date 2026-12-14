@@ -3,6 +3,7 @@ import mongoose, { Document, Schema } from 'mongoose';
 export interface IProject extends Document {
   name: string;
   description: string;
+  notes?: string;
   startDate: Date;
   endDate?: Date;
   status: 'PLANNING' | 'PENDING_APPROVAL' | 'APPROVED' | 'ON_HOLD' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
@@ -26,7 +27,7 @@ const ProjectSchema: Schema = new Schema(
       type: String,
       trim: true,
     },
-    // ... (description, startDate etc unchanged) ...
+    notes: { type: String, trim: true },
     description: {
       type: String,
       trim: true,

@@ -2,7 +2,8 @@ import { Request, Response } from 'express';
 import siteService from '../services/site.service';
 import logger from '../utils/logger';
 import { AppError } from '../types/common';
-// Removed unused path and fs
+import path from 'node:path';
+import { getStorageType } from '../config/storage';
 // Direct model access only for serveImageById logic if needed, or move serve logic to service?
 
 // For serveImageById, which deals with FS directly, it might be better to verify it still works.
@@ -15,7 +16,7 @@ export const getAllImages = async (req: Request, res: Response) => {
     const { category, isActive } = req.query;
     const images = await siteService.listImages(
       category as string,
-      isActive !== undefined ? isActive === 'true' : undefined
+      req.path === '/public' || req.path === '/public/' ? true : isActive !== undefined ? isActive === 'true' : undefined
     );
     res.status(200).json({ success: true, count: images.length, images });
   } catch (error: unknown) {
@@ -37,31 +38,16 @@ export const getImageById = async (req: Request, res: Response) => {
 };
 
 export const serveImageById = async (req: Request, res: Response) => {
-  // This is a direct file stream handler, so simpler to keep logic or move to a streamService.
-  // Ideally user wants all logic in service. 
-  // The previous implementation accessed DB to get path.
-  // I will keep the FS logic but use service to retrieve metadata?
-  // Actually, serveImageById is legacy "local file serving".
-  // I will try to respect strict separation but for streams, controller handling it is acceptable.
-  // However, I will check DB via service implicitly? No, service returns plain object with fixed URL.
-  // Raw DB access is needed for local path if 'fixedUrl' transforms it.
-  // Original logic: image.path || uploads/...
-  // I'll keep this specific handler logic here but use standard error handling.
   try {
-    const { id } = req.params;
-    // Direct model access is explicitly allowed for streaming/binary cases often, 
-    // but lets try to be clean.
-    // I will replicate logic from old controller. 
-    // NOTE: Does 'siteService.getImageById' return 'path'? Yes, toObject().
-
-    const image = await siteService.getImageById(id); // Throws 404 if missing
-
-    if (image.url) {
-      // Redirect to Cloudinary or external URL
-      return res.redirect(image.url as string);
+    const image = await siteService.getImageById(req.params.id);
+    if (typeof image.url === 'string' && /^https?:\/\//i.test(image.url)) {
+      return res.redirect(image.url);
     }
-
-    // Fallback for very old local images if any (this part mostly won't work on Vercel but keeps type safety)
+    // Serve only media linked to a site record, never the entire uploads directory.
+    if (getStorageType() === 'local' && typeof image.path === 'string'
+      && /^[a-z-]+\/[^/\\]+\.(?:jpe?g|png|gif|webp|mp4|mov|avi|webm)$/i.test(image.path)) {
+      return res.sendFile(image.path, { root: path.join(process.cwd(), 'uploads'), dotfiles: 'deny' });
+    }
     return res.status(404).send('Resim URL bulunamadı');
   } catch (error: unknown) {
     // AppErrors threw by service
@@ -128,41 +114,9 @@ export const createImage = async (req: Request, res: Response) => {
 export const updateImage = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    let imageData = req.body;
-
-    // Eğer yeni dosya yüklendiyse
-    if (req.file) {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const uploadService = require('../services/upload.service').default;
-
-      // 1. Önce eski resmi bul ve sil
-      try {
-        const oldImage = await siteService.getImageById(id);
-        if (oldImage && oldImage.filename) {
-          // Cloudinary'den eski resmi sil
-          // Not: category'yi de geçmek önemli, çünkü public_id klasör içeriyor olabilir veya folder append ediliyor olabilir
-          await uploadService.deleteFile(oldImage.path || oldImage.filename, oldImage.category || 'general');
-        }
-      } catch (err) {
-        logger.warn(`Eski resim silinirken hata (Update sırasında): ${err}`);
-      }
-
-      // 2. Yeni resmi yükle
-      const fileType = imageData.category || 'general';
-      const uploadedFile = await uploadService.uploadFile(req.file, fileType, req.user?.id);
-
-      imageData = {
-        ...imageData,
-        filename: uploadedFile.filename,
-        originalName: uploadedFile.originalname,
-        path: uploadedFile.path,
-        url: uploadedFile.url,
-        mimetype: uploadedFile.mimetype,
-        size: uploadedFile.size
-      };
-    }
-
-    const image = await siteService.updateImage(id, imageData);
+    // Metadata changes must never delete the stored file.
+    const { category, order, isActive } = req.body;
+    const image = await siteService.updateImage(id, { category, order, isActive });
     res.status(200).json({ success: true, image });
   } catch (error: unknown) {
     const appError = error instanceof AppError ? error : new AppError('Hata oluştu');

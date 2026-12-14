@@ -37,7 +37,7 @@ export const errorHandler = (
       success: false,
       status: 'fail',
       message: 'Validation error',
-      errors: err.errors,
+      errors: err.issues,
     });
   }
 

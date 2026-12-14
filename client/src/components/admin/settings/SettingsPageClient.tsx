@@ -31,9 +31,6 @@ const SettingsPage = () => {
         </svg>
       ),
     },
-    // ... other cards kept implicitly if I don't replace them? 
-    // Wait, I am replacing the whole file content mostly?
-    // No, I should keep the cards array.
     {
       title: 'Bildirim Ayarları',
       description: 'Bildirim tercihlerinizi yönetin.',

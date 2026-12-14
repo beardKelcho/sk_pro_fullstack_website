@@ -44,7 +44,7 @@ export type {
 export const useSiteImages = (section?: string) => {
     return useQuery({
         queryKey: ['siteImages', section],
-        queryFn: () => getAllImages(section ? { category: section } : undefined),
+        queryFn: () => getAllImages({ category: section }),
     });
 };
 

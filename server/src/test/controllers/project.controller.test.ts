@@ -29,6 +29,7 @@ describe('ProjectController', () => {
         status: 'ACTIVE',
         client: 'client-1',
         dateScope: 'upcoming',
+        teamMember: '507f1f77bcf86cd799439011',
       },
     } as unknown as Request;
     const res = mockResponse();
@@ -49,7 +50,8 @@ describe('ProjectController', () => {
       'festival',
       'ACTIVE',
       'client-1',
-      'upcoming'
+      'upcoming',
+      '507f1f77bcf86cd799439011'
     );
     expect(res.status).toHaveBeenCalledWith(200);
   });

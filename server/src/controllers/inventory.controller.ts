@@ -1,12 +1,16 @@
+import { assignInventory, returnInventory } from '../services/inventoryTransfer.service';
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import Equipment from '../models/Equipment';
 import Category from '../models/Category';
 import Location from '../models/Location';
-import Project from '../models/Project';
+import Maintenance from '../models/Maintenance';
+import maintenanceService from '../services/maintenance.service';
 import InventoryLog from '../models/InventoryLog';
 import { AppError, AuthenticatedRequest } from '../types/common';
 import logger from '../utils/logger';
+
+import { InventoryRelations, withDisplayLocation } from '../utils/inventoryLocation';
 
 export class InventoryController {
 
@@ -33,7 +37,7 @@ export class InventoryController {
     async updateCategory(req: Request, res: Response) {
         try {
             const { id } = req.params;
-            const category = await Category.findByIdAndUpdate(id, req.body, { new: true });
+            const category = await Category.findByIdAndUpdate(id, req.body, { returnDocument: 'after' });
             if (!category) return res.status(404).json({ success: false, message: 'Kategori bulunamadı' });
             res.status(200).json({ success: true, data: category });
         } catch (error) {
@@ -83,15 +87,22 @@ export class InventoryController {
         session.startTransaction();
         try {
             const userId = (req as AuthenticatedRequest).user?.id;
-            const { trackingType, serialNumber } = req.body;
+            const { trackingType } = req.body;
+            const serialNumber = typeof req.body.serialNumber === 'string' ? req.body.serialNumber.trim() : '';
+            if (typeof req.body.name !== 'string' || !req.body.name.trim() || !mongoose.isValidObjectId(req.body.category)) {
+                throw new AppError('Ürün adı ve kategori gereklidir', 400);
+            }
 
+            if (req.body.status === 'IN_USE' || req.body.currentProject) throw new AppError('Önce müsait stok oluşturup proje atama işlemini kullanın', 400);
             // Validation
             if (trackingType === 'SERIALIZED') {
                 if (!serialNumber) throw new AppError('Seri numaralı ürünler için seri no zorunludur', 400);
                 req.body.quantity = 1; // Force quantity to 1
             }
 
-            const item = await Equipment.create([req.body], { session });
+            const item = await Equipment.create([{
+                ...req.body, serialNumber: serialNumber || undefined, location: req.body.location || undefined,
+            }], { session });
             const createdItem = item[0];
 
             // Log creation
@@ -109,6 +120,9 @@ export class InventoryController {
             res.status(201).json({ success: true, data: createdItem });
         } catch (error: unknown) {
             await session.abortTransaction();
+            if ((error as { code?: number }).code === 11000) {
+                return res.status(409).json({ success: false, message: 'Bu seri numarası veya QR kodu zaten kayıtlı' });
+            }
             logger.error('Ürün oluşturma hatası:', error);
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             res.status((error as any).statusCode || 500).json({ success: false, message: (error as Error).message || 'Sunucu hatası' });
@@ -123,36 +137,14 @@ export class InventoryController {
             const { id } = req.params;
             const item = await Equipment.findById(id)
                 .populate('category')
-                .populate('location')
-                .populate('currentProject');
+                .populate<Pick<InventoryRelations, 'location'>>('location')
+                .populate<Pick<InventoryRelations, 'currentProject'>>('currentProject');
 
             if (!item) {
                 return res.status(404).json({ success: false, message: 'Ekipman bulunamadı' });
             }
 
-            // Transform for consistent response (optional but good for location logic)
-            // Using toObject() to modify
-            const data: unknown = item.toObject();
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            if ((data as any).status === 'IN_USE' && (data as any).currentProject) {
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                (data as any).location = {
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    _id: (data as any).currentProject._id,
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    name: (data as any).currentProject.location || (data as any).currentProject.name,
-                    type: 'PROJECT'
-                };
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            } else if ((data as any).status === 'AVAILABLE') {
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                (data as any).location = {
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    _id: (data as any).location?._id || 'warehouse',
-                    name: 'Ana Depo',
-                    type: 'WAREHOUSE'
-                };
-            }
+            const data = withDisplayLocation(item.toObject());
 
             res.status(200).json({ success: true, data });
         } catch (error) {
@@ -166,8 +158,18 @@ export class InventoryController {
             const query: Record<string, unknown> = {};
 
             if (category) query.category = category;
-            if (location) query.location = location;
-            if (status) query.status = status;
+            // Location is the return address while stock is checked out.
+            if (location) {
+                query.location = location;
+                query.currentProject = null;
+                query.status = { $ne: 'IN_USE' };
+                query.quantity = { $gt: 0 };
+            }
+            if (status) query.status = location && status === 'IN_USE' ? { $in: [] } : status;
+            if (status === 'AVAILABLE') {
+                query.currentProject = null;
+                query.quantity = { $gt: 0 };
+            }
 
             if (search) {
                 query.$text = { $search: search as string };
@@ -177,38 +179,14 @@ export class InventoryController {
             const items = await Equipment.find(query)
                 .select('-__v')
                 .populate('category', 'name description')
-                .populate('location', 'name type')
-                .populate('currentProject', 'name location startDate endDate')
+                .populate<Pick<InventoryRelations, 'location'>>('location', 'name type')
+                .populate<Pick<InventoryRelations, 'currentProject'>>('currentProject', 'name location startDate endDate')
                 .limit(Number(limit))
                 .skip((Number(page) - 1) * Number(limit))
-                .sort({ createdAt: -1 })
+                .sort(req.query.sort === 'name' ? { name: 1, _id: 1 } : { createdAt: -1, _id: -1 })
                 .lean();
 
-            // Transform location based on status
-            const transformedItems = await Promise.all(items.map(async (item: unknown) => {
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                if (((item as any) as any).status === 'IN_USE' && (item as any).currentProject) {
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    (item as any).location = {
-                        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                        _id: (item as any).currentProject._id,
-                        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                        name: (item as any).currentProject.location || (item as any).currentProject.name,
-                        type: 'PROJECT'
-                    };
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                } else if ((item as any).status === 'AVAILABLE') {
-                    // Force "Ana Depo" display for available items
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    (item as any).location = {
-                        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                        _id: (item as any).location?._id || 'warehouse',
-                        name: 'Ana Depo',
-                        type: 'WAREHOUSE'
-                    };
-                }
-                return item;
-            }));
+            const transformedItems = items.map(withDisplayLocation);
 
             const total = await Equipment.countDocuments(query);
 
@@ -233,44 +211,20 @@ export class InventoryController {
         session.startTransaction();
         try {
             const userId = (req as AuthenticatedRequest).user?.id;
+            if (!userId) throw new AppError('Oturum gerekli', 401);
             const { id } = req.params;
             const { notes } = req.body;
 
             const item = await Equipment.findById(id).session(session);
             if (!item) throw new AppError('Ekipman bulunamadı', 404);
 
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            if ((item as any).status !== 'AVAILABLE' && (item as any).status !== 'IN_USE') {
-                throw new AppError('Sadece müsait veya kullanımda olan ekipmanlar bakıma gönderilebilir', 400);
-            }
-
-            // Removed unused previousStatus
-            const previousProject = item.currentProject;
-
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            (item as any).status = 'MAINTENANCE';
-            item.currentProject = undefined; // Clear project if it was in use
-            await item.save({ session });
-
-            // Create Maintenance Record (Optional, if Maintenance model exists, else just Log)
-            // Assuming Maintenance model exists or using InventoryLog
-            // Checking imports... Maintenance model is not imported. Let's use InventoryLog for now as requested "Backend'de maintenance kaydı olisturan".
-            // Ideally we should have a Maintenance model, but user said "Maintenance kaydı oluşturan".
-            // Let's check imports. No Maintenance model imported. 
-            // However, the file list showed `Maintenance.ts` in models.
-            // I should import it.
-
-            await InventoryLog.create([{
-                equipment: id,
-                user: userId,
-                action: 'MAINTENANCE',
-                quantityChanged: 0,
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                fromLocation: previousProject || (item as any).location,
-                notes: notes || 'Bakıma gönderildi',
-                date: new Date()
-            }], { session });
-
+            if (item.status !== 'AVAILABLE' || item.currentProject) throw new AppError('Önce ekipmanı projeden depoya iade edin. Yalnızca müsait stok bakıma gönderilebilir.', 400);
+            await maintenanceService.createMaintenance({
+                equipment: id, type: 'REPAIR', priority: 'MEDIUM',
+                description: notes || 'Envanterden bakım talebi', notes,
+                scheduledDate: new Date(), status: 'IN_PROGRESS', assignedTo: userId, userId,
+            }, session);
+            item.status = 'MAINTENANCE';
             await session.commitTransaction();
             res.status(200).json({ success: true, message: 'Ekipman bakıma gönderildi', data: item });
         } catch (error: unknown) {
@@ -282,243 +236,30 @@ export class InventoryController {
         }
     }
 
-    // 3. Assign To Project
     async assignToProject(req: Request, res: Response) {
-        const session = await mongoose.startSession();
-        session.startTransaction();
-        try {
-            const userId = (req as AuthenticatedRequest).user?.id;
-            const { equipmentId, projectId, quantity } = req.body;
-
-            if (!equipmentId || !projectId || !quantity) {
-                throw new AppError('Eksik parametreler', 400);
-            }
-
-            const item = await Equipment.findById(equipmentId).session(session);
-            if (!item) throw new AppError('Ekipman bulunamadı', 404);
-
-            const project = await Project.findById(projectId).session(session);
-            if (!project) throw new AppError('Proje bulunamadı', 404);
-
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            if ((item as any).status !== 'AVAILABLE') {
-                // Allow if already IN_USE? Maybe not for simplification. Only AVAILABLE items can be assigned.
-                // User request says "Ürün ya depodadır ya projede".
-                // If item is already in a project, it should be returned first? Or can we transfer Project->Project directly?
-                // For simplification: Warehouse -> Project only.
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                if ((item as any).status === 'IN_USE' && item.currentProject?.toString() !== projectId) {
-                    throw new AppError('Bu ekipman şu an başka bir projede kullanımda', 400);
-                }
-                // If status is maintenance etc.
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                if ((item as any).status !== 'IN_USE') {
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    throw new AppError(`Ekipman şu an müsait değil (${(item as any).status})`, 400);
-                }
-            }
-
-            // SERIALIZED
-            if (item.trackingType === 'SERIALIZED') {
-                if (item.currentProject) {
-                    throw new AppError('Seri numaralı ürün zaten bir projede', 400);
-                }
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                (item as any).status = 'IN_USE';
-                item.currentProject = new mongoose.Types.ObjectId(projectId);
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                // (item as any).location remains Warehouse or we can change it to a "Project" location type if exists.
-                // User said "location alanını null yap veya 'Projede' olarak işaretle".
-                // Since location is required in Schema, we must keep it valid. 
-                // Let's assume we keep the 'Warehouse' location ID but logic knows it's out.
-                // OR we have a special 'Project' location. 
-                // Let's just keep the physical location ID as is (Warehouse) but status=IN_USE and currentProject set.
-                // Re-reading user request: "location alanını null yap veya "Projede" olarak işaretle."
-                // Since schema requires location, and changing schema validation is risky right now without migration,
-                // I will keep the location ID as the originating warehouse.
-
-                await item.save({ session });
-            }
-            // BULK
-            else {
-                // Check if enough quantity
-                if (item.quantity < quantity) {
-                    throw new AppError(`Yetersiz stok. Mevcut: ${item.quantity}`, 400);
-                }
-
-                // Split Logic:
-                // 1. Decrease source (Warehouse)
-                item.quantity -= quantity;
-                if (item.quantity === 0) {
-                    // If 0, we can delete the warehouse record IF we are confident.
-                    // But safer to keep it as 0 holder? 
-                    // Or maybe we treat BULK items in project as separate records.
-                    // Let's create a new record for the Project assignment
-                }
-                await item.save({ session });
-
-                // 2. Create/Update Project Item
-                // Check if this equipment (same name/model) is already in project
-                const projectItem = await Equipment.findOne({
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    name: (item as any).name,
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    model: (item as any).model,
-                    currentProject: projectId,
-                    trackingType: 'BULK'
-                }).session(session);
-
-                if (projectItem) {
-                    projectItem.quantity += quantity;
-                    await projectItem.save({ session });
-                } else {
-                    // Create new
-                    const newItemData: unknown = item.toObject();
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    delete (newItemData as any)._id;
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    delete (newItemData as any).createdAt;
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    delete (newItemData as any).updatedAt;
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    delete (newItemData as any).__v;
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    (newItemData as any).quantity = quantity;
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    (newItemData as any).status = 'IN_USE';
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    (newItemData as any).currentProject = projectId;
-                    // Location ID must be valid. Let's keep source location ID or specific dummy.
-                    // Keeping source location ID (Warehouse)
-
-                    await Equipment.create([newItemData], { session });
-                }
-            }
-
-            // Log
-            await InventoryLog.create([{
-                equipment: equipmentId, // Log on source ID
-                user: userId,
-                action: 'CHECK_OUT', // "Projeye Çık"
-                quantityChanged: quantity,
-                toLocation: projectId, // logging project ID as destination
-                notes: `Projeye çıkış: ${project.name}`,
-                date: new Date()
-            }], { session });
-
-            await session.commitTransaction();
-            res.status(200).json({ success: true, message: 'Ürün projeye atandı' });
-        } catch (error: unknown) {
-            await session.abortTransaction();
-            logger.error('Proje atama hatası:', error);
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            res.status((error as any).statusCode || 500).json({ success: false, message: (error as Error).message || 'Sunucu hatası' });
-        } finally {
-            session.endSession();
-        }
+        return this.transfer(req, res, false);
     }
 
-    // 4. Return To Warehouse
     async returnToWarehouse(req: Request, res: Response) {
+        return this.transfer(req, res, true);
+    }
+
+    private async transfer(req: Request, res: Response, returning: boolean) {
         const session = await mongoose.startSession();
-        session.startTransaction();
         try {
+            const { equipmentId, projectId, quantity } = req.body;
             const userId = (req as AuthenticatedRequest).user?.id;
-            const { equipmentId, quantity } = req.body;
-
-            const item = await Equipment.findById(equipmentId).session(session);
-            if (!item) throw new AppError('Ekipman bulunamadı', 404);
-
-            if (!item.currentProject) {
-                throw new AppError('Bu ekipman bir projede değil', 400);
-            }
-
-            // Find Warehouse Item to merge back into
-            // We assume 'location' field on the item holds the Warehouse ID.
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const warehouseId = (item as any).location;
-
-            if (item.trackingType === 'SERIALIZED') {
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                (item as any).status = 'AVAILABLE';
-                item.currentProject = undefined; // Clear project
-                await item.save({ session });
-            } else {
-                // BULK
-                if (quantity > item.quantity) {
-                    throw new AppError('İade edilecek miktar mevcut miktardan fazla', 400);
-                }
-
-                // 1. Decrease Project Stock
-                item.quantity -= quantity;
-                if (item.quantity === 0) {
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    await Equipment.findByIdAndDelete((item as any)._id).session(session);
-                } else {
-                    await item.save({ session });
-                }
-
-                // 2. Increase Warehouse Stock
-                const warehouseItem = await Equipment.findOne({
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    name: (item as any).name,
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    model: (item as any).model,
-                    location: warehouseId,
-                    status: 'AVAILABLE', // Warehouse stock is available
-                    trackingType: 'BULK',
-                    currentProject: null // Important: Warehouse item has no project
-                }).session(session);
-
-                if (warehouseItem) {
-                    warehouseItem.quantity += quantity;
-                    await warehouseItem.save({ session });
-                } else {
-                    // This creates a new "Available" item in warehouse if original was exhausted/deleted
-                    const newItemData: unknown = item.toObject();
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    delete (newItemData as any)._id;
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    delete (newItemData as any).createdAt;
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    delete (newItemData as any).updatedAt;
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    delete (newItemData as any).__v;
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    (newItemData as any).quantity = quantity;
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    (newItemData as any).status = 'AVAILABLE';
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    (newItemData as any).currentProject = null;
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    (newItemData as any).location = warehouseId;
-
-                    await Equipment.create([newItemData], { session });
-                }
-            }
-
-            // Log
-            await InventoryLog.create([{
-                equipment: equipmentId,
-                user: userId,
-                action: 'CHECK_IN', // "İade Al"
-                quantityChanged: quantity,
-                fromLocation: item.currentProject,
-                toLocation: warehouseId,
-                notes: 'Projeden iade',
-                date: new Date()
-            }], { session });
-
-            await session.commitTransaction();
-            res.status(200).json({ success: true, message: 'Ürün depoya iade edildi' });
-
-        } catch (error: unknown) {
-            await session.abortTransaction();
-            logger.error('İade hatası:', error);
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            res.status((error as any).statusCode || 500).json({ success: false, message: (error as Error).message || 'Sunucu hatası' });
+            await session.withTransaction(async () => {
+                if (returning) await returnInventory(equipmentId, quantity, userId, session);
+                else await assignInventory(equipmentId, projectId, quantity, userId, session);
+            });
+            res.status(200).json({ success: true, message: returning ? 'Ürün depoya iade edildi' : 'Ürün projeye atandı' });
+        } catch (error) {
+            const status = error instanceof AppError ? error.statusCode : 500;
+            logger.error('Stok transferi hatası:', error);
+            res.status(status).json({ success: false, message: (error as Error).message });
         } finally {
-            session.endSession();
+            await session.endSession();
         }
     }
 
@@ -540,42 +281,61 @@ export class InventoryController {
 
     // 5. Update Item
     async updateItem(req: Request, res: Response) {
+        const session = await mongoose.startSession();
         try {
-            const { id } = req.params;
-            const { name, brand, model, serialNumber, category, status, criticalStockLevel, subComponents } = req.body;
-
-            const item = await Equipment.findById(id);
-            if (!item) {
-                return res.status(404).json({ success: false, message: 'Ürün bulunamadı' });
-            }
-
-            // Update allowed fields
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            if (name) (item as any).name = name;
-            if (brand) item.brand = brand;
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            if (model) (item as any).model = model;
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            if (serialNumber) (item as any).serialNumber = serialNumber;
-            if (category) item.category = category;
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            if (status) (item as any).status = status;
-            if (criticalStockLevel !== undefined) item.criticalStockLevel = criticalStockLevel;
-            if (subComponents) item.subComponents = subComponents;
-
-            await item.save();
-
-            res.status(200).json({ success: true, data: item });
+            let updated;
+            await session.withTransaction(async () => {
+                const { id } = req.params;
+                if (!mongoose.isValidObjectId(id)) throw new AppError('Geçersiz ekipman ID', 400);
+                const item = await Equipment.findById(id).session(session);
+                if (!item) throw new AppError('Ürün bulunamadı', 404);
+                const { status, quantity, trackingType, location } = req.body;
+                const userId = (req as AuthenticatedRequest).user?.id;
+                if (!userId) throw new AppError('Oturum gerekli', 401);
+                const oldQuantity = item.quantity;
+                const oldLocation = item.location;
+                if (quantity !== undefined && quantity !== item.quantity) {
+                    if (!Number.isSafeInteger(quantity) || quantity < 0) throw new AppError('Miktar sıfır veya pozitif tam sayı olmalıdır', 400);
+                    if (item.currentProject || item.status !== 'AVAILABLE') throw new AppError('Stok sayımı yalnızca depodaki müsait ekipman için yapılabilir', 400);
+                }
+                if (trackingType && trackingType !== item.trackingType && (item.currentProject || await Equipment.exists({ sourceEquipment: id }).session(session))) {
+                    throw new AppError('Projeye atanmış stok varken takip tipi değiştirilemez', 400);
+                }
+                if (location && location !== String(item.location)) {
+                    if (item.currentProject) throw new AppError('Önce ekipmanı depoya iade edin', 400);
+                    if (!mongoose.isValidObjectId(location) || !await Location.exists({ _id: location }).session(session)) throw new AppError('Konum bulunamadı', 400);
+                }
+                if (status && status !== item.status) {
+                    if (status === 'IN_USE' || item.currentProject) throw new AppError('Proje atama/iade işlemini kullanın', 400);
+                    if (status === 'MAINTENANCE') {
+                        await maintenanceService.createMaintenance({ equipment: id, type: 'REPAIR', description: req.body.notes || 'Envanterden bakım talebi', scheduledDate: new Date(), status: 'IN_PROGRESS', assignedTo: userId, userId }, session);
+                    } else if (item.status === 'MAINTENANCE' && await Maintenance.exists({ equipment: id, status: 'IN_PROGRESS' }).session(session)) {
+                        throw new AppError('Önce bakım kaydını tamamlayın veya iptal edin', 400);
+                    }
+                }
+                for (const field of ['name', 'brand', 'model', 'category', 'status', 'quantity', 'trackingType', 'location', 'criticalStockLevel', 'subComponents', 'notes']) {
+                    if (req.body[field] !== undefined) item.set(field, req.body[field]);
+                }
+                if (req.body.serialNumber !== undefined) item.serialNumber = req.body.serialNumber?.trim() || undefined;
+                if (item.trackingType === 'SERIALIZED' && (item.quantity !== 1 || !item.serialNumber)) throw new AppError('Seri takipli ekipmanın miktarı 1 ve seri numarası dolu olmalıdır', 400);
+                await item.save({ session });
+                if (item.quantity !== oldQuantity) await InventoryLog.create([{ equipment: item._id, user: userId, action: 'COUNT_UPDATE', quantityChanged: item.quantity - oldQuantity, notes: 'Depo stok sayımı' }], { session });
+                if (String(oldLocation) !== String(item.location)) await InventoryLog.create([{ equipment: item._id, user: userId, action: 'MOVE', quantityChanged: 0, fromLocation: oldLocation, toLocation: item.location }], { session });
+                updated = item;
+            });
+            res.status(200).json({ success: true, data: updated });
         } catch (error) {
             logger.error('Ürün güncelleme hatası:', error);
-            res.status(500).json({ success: false, message: 'Sunucu hatası' });
-        }
+            const statusCode = error instanceof AppError ? error.statusCode : error instanceof mongoose.Error.ValidationError ? 400 : 500;
+            res.status(statusCode).json({ success: false, message: (error as Error).message });
+        } finally { await session.endSession(); }
     }
 
     // 6. Delete Item
     async deleteItem(req: Request, res: Response) {
         try {
             const { id } = req.params;
+            if (await Equipment.exists({ $or: [{ _id: id, currentProject: { $ne: null } }, { sourceEquipment: id }] }) || await Maintenance.exists({ equipment: id, status: { $in: ['IN_PROGRESS', 'SCHEDULED'] } })) return res.status(409).json({ success: false, message: 'Atanmış stoğu veya açık bakımı bulunan ekipman silinemez' });
             const item = await Equipment.findByIdAndDelete(id);
 
             if (!item) {

@@ -1,6 +1,7 @@
 import mongoose, { Schema, Document } from 'mongoose';
 
 export interface IEquipment extends Omit<Document, 'model'> {
+  id?: string;
   name: string;
   category: mongoose.Types.ObjectId;
   location: mongoose.Types.ObjectId;
@@ -8,6 +9,7 @@ export interface IEquipment extends Omit<Document, 'model'> {
   serialNumber?: string;
   quantity: number;
   status: 'AVAILABLE' | 'IN_USE' | 'MAINTENANCE' | 'RETIRED' | 'MISSING';
+  notes?: string;
   brand?: string;
   model?: string;
   purchaseDate?: Date;
@@ -15,7 +17,8 @@ export interface IEquipment extends Omit<Document, 'model'> {
   qrCode?: string;
   createdAt: Date;
   updatedAt: Date;
-  currentProject?: mongoose.Types.ObjectId;
+  currentProject?: mongoose.Types.ObjectId | null;
+  sourceEquipment?: mongoose.Types.ObjectId;
   subComponents?: Array<{
     name: string;
     type: string;
@@ -54,6 +57,7 @@ const EquipmentSchema: Schema = new Schema(
       default: null,
       index: true,
     },
+    sourceEquipment: { type: mongoose.Schema.Types.ObjectId, ref: 'Equipment', index: true },
     trackingType: {
       type: String,
       enum: ['SERIALIZED', 'BULK'],
@@ -69,6 +73,7 @@ const EquipmentSchema: Schema = new Schema(
       type: Number,
       default: 1,
       min: 0,
+      validate: { validator: Number.isSafeInteger, message: 'Miktar tam sayı olmalıdır' },
     },
     status: {
       type: String,
@@ -76,6 +81,7 @@ const EquipmentSchema: Schema = new Schema(
       default: 'AVAILABLE',
       index: true,
     },
+    notes: { type: String },
     brand: {
       type: String,
       trim: true,

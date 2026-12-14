@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import mongoose, { Model } from 'mongoose';
 import { Client, Equipment, Maintenance, Project, Task, User } from '../models';
+import Category from '../models/Category';
 import logger from '../utils/logger';
 import { optimizeAggregation } from '../utils/aggregationOptimizer';
 
@@ -180,13 +181,15 @@ export const getAnalyticsDashboard = async (req: Request, res: Response) => {
 
     // --- Equipment ---
     const equipmentByStatusPipeline = optimizeAggregation([
-      { $group: { _id: '$status', count: { $sum: 1 } } },
+      { $group: { _id: '$status', count: { $sum: '$quantity' } } },
       { $sort: { count: -1 } },
     ]);
     const equipmentByStatus = await Equipment.aggregate(equipmentByStatusPipeline);
 
     const equipmentByTypePipeline = optimizeAggregation([
-      { $group: { _id: '$type', count: { $sum: 1 } } },
+      { $group: { _id: '$category', count: { $sum: '$quantity' } } },
+      { $lookup: { from: collectionName(Category, 'categories'), localField: '_id', foreignField: '_id', as: 'category' } },
+      { $project: { _id: { $ifNull: [{ $arrayElemAt: ['$category.name', 0] }, 'Diğer'] }, count: 1 } },
       { $sort: { count: -1 } },
     ]);
     const equipmentByType = await Equipment.aggregate(equipmentByTypePipeline);
@@ -194,7 +197,7 @@ export const getAnalyticsDashboard = async (req: Request, res: Response) => {
     // $lookup'tan önce $limit kullanarak performansı artır
     const inUseByProjectPipeline = optimizeAggregation([
       { $match: { status: 'IN_USE', currentProject: { $exists: true, $ne: null } } },
-      { $group: { _id: '$currentProject', count: { $sum: 1 } } },
+      { $group: { _id: '$currentProject', count: { $sum: '$quantity' } } },
       { $sort: { count: -1 } },
       { $limit: 8 }, // $lookup'tan önce limit uygula
       {

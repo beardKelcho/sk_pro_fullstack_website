@@ -115,7 +115,7 @@ export const getTaskById = async (req: Request, res: Response) => {
 // Yeni görev oluştur
 export const createTask = async (req: Request, res: Response) => {
   try {
-    const { title, description, project, assignedTo, status, priority, dueDate } = req.body;
+    const { title, description, notes, project, assignedTo, status, priority, dueDate } = req.body;
 
     if (!title || !assignedTo) {
       return res.status(400).json({
@@ -141,6 +141,7 @@ export const createTask = async (req: Request, res: Response) => {
     const task = await Task.create({
       title,
       description,
+      notes,
       project,
       assignedTo,
       status: status || 'TODO',
@@ -213,7 +214,7 @@ export const createTask = async (req: Request, res: Response) => {
 export const updateTask = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { title, description, project, assignedTo, status, priority, dueDate, completedDate } = req.body;
+    const { title, description, notes, project, assignedTo, status, priority, dueDate, completedDate } = req.body;
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({
@@ -228,22 +229,31 @@ export const updateTask = async (req: Request, res: Response) => {
     const updateData: Record<string, unknown> = {};
     if (title) updateData.title = title;
     if (description !== undefined) updateData.description = description;
-    if (project) updateData.project = project;
+    if (notes !== undefined) updateData.notes = notes;
+    if (project !== undefined) {
+      if (project && !mongoose.Types.ObjectId.isValid(project)) {
+        return res.status(400).json({ success: false, message: 'Geçersiz proje ID' });
+      }
+      updateData.project = project || null;
+    }
     if (assignedTo) updateData.assignedTo = assignedTo;
     if (status) updateData.status = status;
     if (priority) updateData.priority = priority;
     if (dueDate) updateData.dueDate = dueDate;
-    if (completedDate) updateData.completedDate = completedDate;
-
-    // Eğer status COMPLETED ise ve completedDate yoksa, şimdiki zamanı ayarla
-    if (status === 'COMPLETED' && !completedDate) {
-      updateData.completedDate = new Date();
+    // Query updates skip the Task save hook. Replays must keep the first completion time.
+    if ((status || oldTask?.status) === 'COMPLETED') {
+      if (completedDate) updateData.completedDate = completedDate;
+      else if (status && (oldTask?.status !== 'COMPLETED' || !oldTask.completedDate)) {
+        updateData.completedDate = new Date();
+      }
+    } else if (status) {
+      updateData.$unset = { completedDate: 1 };
     }
 
     const updatedTask = await Task.findByIdAndUpdate(
       id,
       updateData,
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     )
       .populate('project', 'name status')
       .populate('assignedTo', 'name email');

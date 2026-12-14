@@ -129,7 +129,7 @@ describe('Admin Panel İş Akışları', () => {
       // 1. Resim yönetimi sayfasına git
       cy.visit('/admin/site-images');
       cy.url().should('include', '/admin/site-images');
-      cy.contains(/resim|image/i, { timeout: 15000 }).should('be.visible');
+      cy.contains('h1', 'Medya Kütüphanesi', { timeout: 15000 }).should('be.visible');
     });
   });
 

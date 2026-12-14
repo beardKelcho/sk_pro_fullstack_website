@@ -182,7 +182,7 @@ export const updateWidget = async (req: Request, res: Response) => {
     const updatedWidget = await Widget.findByIdAndUpdate(
       id,
       updateData,
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     );
 
     const changes = extractChanges(oldWidget.toObject(), updatedWidget?.toObject());
@@ -283,7 +283,7 @@ export const updateWidgetsBulk = async (req: Request, res: Response) => {
       return Widget.findOneAndUpdate(
         { _id: id, userId: new mongoose.Types.ObjectId(userId) },
         updateData,
-        { new: true }
+        { returnDocument: 'after' }
       );
     });
 

@@ -21,9 +21,8 @@ const storage = createStorage();
 // File filter
 const fileFilter = (req: express.Request, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
   // İzin verilen dosya tipleri
-  const allowedTypes = /jpeg|jpg|png|gif|pdf|doc|docx|xls|xlsx|zip|rar|mp4|webm|mov|avi/;
-  const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
-  const mimetype = allowedTypes.test(file.mimetype) || file.mimetype.startsWith('video/');
+  const extname = /^\.(?:jpe?g|png|gif|webp|pdf|docx?|xlsx?|zip|rar|mp4|webm|mov|avi)$/i.test(path.extname(file.originalname));
+  const mimetype = /^(?:image\/(?:jpeg|png|gif|webp)|video\/[\w.+-]+|application\/(?:pdf|msword|vnd\.ms-excel|vnd\.openxmlformats-officedocument\.(?:wordprocessingml\.document|spreadsheetml\.sheet)|zip|x-zip-compressed|x-rar-compressed|vnd\.rar))$/i.test(file.mimetype);
 
   if (mimetype && extname) {
     return cb(null, true);

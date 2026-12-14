@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import { calendarRange, moveCalendar } from '../services/calendarDates';
+import React, { useEffect, useState, useRef } from 'react';
 import {
   ActivityIndicator,
   FlatList,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -19,45 +19,25 @@ export const CalendarScreen: React.FC = () => {
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [viewMode, setViewMode] = useState<'month' | 'week'>('month');
 
-  // Seçili tarihe göre başlangıç ve bitiş tarihlerini hesapla
-  const getDateRange = () => {
-    const start = new Date(selectedDate);
-    const end = new Date(selectedDate);
-
-    if (viewMode === 'month') {
-      // Ayın ilk günü
-      start.setDate(1);
-      start.setHours(0, 0, 0, 0);
-      // Ayın son günü
-      end.setMonth(end.getMonth() + 1);
-      end.setDate(0);
-      end.setHours(23, 59, 59, 999);
-    } else {
-      // Haftanın ilk günü (Pazartesi)
-      const day = start.getDay();
-      const diff = start.getDate() - day + (day === 0 ? -6 : 1);
-      start.setDate(diff);
-      start.setHours(0, 0, 0, 0);
-      // Haftanın son günü (Pazar)
-      end.setDate(start.getDate() + 6);
-      end.setHours(23, 59, 59, 999);
-    }
-
-    return { start, end };
-  };
-
+  const requestId = useRef(0);
+  const getDateRange = () => calendarRange(selectedDate, viewMode);
   const loadEvents = async () => {
+    const current = ++requestId.current;
     try {
       setError(null);
       const { start, end } = getDateRange();
       const data = await getCalendarEvents(start, end);
-      setEvents(data.events);
+      if (current === requestId.current) setEvents(data.events);
     } catch (err: unknown) {
+      if (current !== requestId.current) return;
+      setEvents([]);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       setError((err as any).response?.data?.message || (err instanceof Error ? err.message : 'Takvim verileri yüklenemedi'));
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (current === requestId.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   };
 
@@ -66,25 +46,8 @@ export const CalendarScreen: React.FC = () => {
     loadEvents();
   };
 
-  const handlePrevious = () => {
-    const newDate = new Date(selectedDate);
-    if (viewMode === 'month') {
-      newDate.setMonth(newDate.getMonth() - 1);
-    } else {
-      newDate.setDate(newDate.getDate() - 7);
-    }
-    setSelectedDate(newDate);
-  };
-
-  const handleNext = () => {
-    const newDate = new Date(selectedDate);
-    if (viewMode === 'month') {
-      newDate.setMonth(newDate.getMonth() + 1);
-    } else {
-      newDate.setDate(newDate.getDate() + 7);
-    }
-    setSelectedDate(newDate);
-  };
+  const handlePrevious = () => setSelectedDate(date => moveCalendar(date, viewMode, -1));
+  const handleNext = () => setSelectedDate(date => moveCalendar(date, viewMode, 1));
 
   const handleToday = () => {
     setSelectedDate(new Date());

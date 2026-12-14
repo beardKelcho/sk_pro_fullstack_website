@@ -4,6 +4,7 @@ import React, { useMemo, useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { toast } from 'react-toastify';
 import { ProjectStatus } from '@/types/project';
+import apiClient from '@/services/api/axios';
 import logger from '@/utils/logger';
 
 // Proje arayüzü
@@ -105,53 +106,56 @@ export default function Calendar() {
   }>>([]);
   const [showImportModal, setShowImportModal] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [importErrors, setImportErrors] = useState<string[]>([]);
+  const [revision, setRevision] = useState(0);
   const importFileInputRef = React.useRef<HTMLInputElement>(null);
-  
-  // Tarih filtrelemesi ve veri yükleme
+
+  const calendarParams = useMemo(() => {
+    // Görünüme göre tarih aralığını hesapla
+    let startDate: Date;
+    let endDate: Date;
+
+    if (view === 'month') {
+      // Ay görünümü: Ayın başlangıç ve bitiş tarihleri
+      const { year, month } = getMonthDetails(currentDate);
+      startDate = new Date(year, month, 1);
+      endDate = new Date(year, month + 1, 0, 23, 59, 59, 999);
+    } else if (view === 'week') {
+      // Hafta görünümü: Haftanın başlangıç ve bitiş tarihleri
+      const weekStart = getStartOfWeek(currentDate);
+      startDate = new Date(weekStart);
+      endDate = new Date(weekStart);
+      endDate.setDate(endDate.getDate() + 6);
+      endDate.setHours(23, 59, 59, 999);
+    } else {
+      // Gün görünümü: Sadece o gün
+      const day = new Date(currentDate);
+      day.setHours(0, 0, 0, 0);
+      startDate = day;
+      endDate = new Date(day);
+      endDate.setHours(23, 59, 59, 999);
+    }
+    return {
+      startDate: startDate.toISOString(),
+      endDate: endDate.toISOString(),
+      status: selectedProjectStatuses.join(','),
+      projects: showProjects && selectedProjectStatuses.length > 0,
+      maintenance: showEquipment,
+    };
+  }, [currentDate, view, selectedProjectStatuses, showProjects, showEquipment]);
+
   useEffect(() => {
+    let disposed = false;
     const fetchData = async () => {
       setLoading(true);
-      
       try {
-        // Görünüme göre tarih aralığını hesapla
-        let startDate: Date;
-        let endDate: Date;
-        
-        if (view === 'month') {
-          // Ay görünümü: Ayın başlangıç ve bitiş tarihleri
-          const { year, month } = getMonthDetails(currentDate);
-          startDate = new Date(year, month, 1);
-          endDate = new Date(year, month + 1, 0, 23, 59, 59, 999);
-        } else if (view === 'week') {
-          // Hafta görünümü: Haftanın başlangıç ve bitiş tarihleri
-          const weekStart = getStartOfWeek(currentDate);
-          startDate = new Date(weekStart);
-          endDate = new Date(weekStart);
-          endDate.setDate(endDate.getDate() + 6);
-          endDate.setHours(23, 59, 59, 999);
-        } else {
-          // Gün görünümü: Sadece o gün
-          const day = new Date(currentDate);
-          day.setHours(0, 0, 0, 0);
-          startDate = day;
-          endDate = new Date(day);
-          endDate.setHours(23, 59, 59, 999);
-        }
-        
-        // Calendar events API'yi kullan (projeler + bakımlar birleşik)
-        const apiClient = (await import('@/services/api/axios')).default;
-        const response = await apiClient.get('/calendar/events', {
-          params: {
-            startDate: startDate.toISOString(),
-            endDate: endDate.toISOString(),
-            status: selectedProjectStatuses.join(','),
-          },
-        });
-        
+        const response = await apiClient.get('/calendar/events', { params: calendarParams });
+        if (disposed) return;
         if (response.data && response.data.success !== false) {
           // API response formatını kontrol et
           const events = response.data.events || response.data || [];
-          
+
           // Projeleri ayır ve formatla
           const calendarProjects: Project[] = Array.isArray(events)
             ? events
@@ -159,7 +163,7 @@ export default function Calendar() {
                 .map((event: any) => ({
                   id: event.id || event._id,
                   name: event.name || 'İsimsiz Proje',
-                  client: event.client || '', 
+                  client: event.client || '',
                   startDate: event.startDate,
                   endDate: event.endDate || event.startDate,
                   location: event.location || '',
@@ -168,9 +172,9 @@ export default function Calendar() {
                   equipment: event.equipment || [],
                 }))
             : [];
-          
+
           setProjects(calendarProjects);
-          
+
           // Bakımları ayır ve formatla
           const calendarMaintenances = Array.isArray(events)
             ? events
@@ -178,22 +182,23 @@ export default function Calendar() {
                 .map((event: any) => ({
                   id: event.id || event._id,
                   name: event.name || 'Bakım',
-                  type: event.type || 'ROUTINE',
+                  type: event.maintenanceType || 'ROUTINE',
                   scheduledDate: event.startDate || event.scheduledDate,
                   status: event.status || 'SCHEDULED',
                   equipment: event.equipment || '',
                 }))
             : [];
-          
+
           setMaintenances(calendarMaintenances);
         } else {
           // API'den veri gelmediyse boş liste göster
           setProjects([]);
           setMaintenances([]);
         }
-        
+
         setLoading(false);
       } catch (error) {
+        if (disposed) return;
         logger.error('Takvim verileri yükleme hatası:', error);
         // Hata durumunda boş liste göster
         setProjects([]);
@@ -202,54 +207,46 @@ export default function Calendar() {
         toast.error('Takvim verileri yüklenirken bir hata oluştu');
       }
     };
-    
+
     fetchData();
-  }, [selectedProjectStatuses, currentDate, showEquipment, showProjects, view]);
-  
-  // Sonraki aya geç
-  const nextMonth = () => {
-    setCurrentDate(prev => {
-      const nextDate = new Date(prev);
-      nextDate.setMonth(nextDate.getMonth() + 1);
-      return nextDate;
-    });
-  };
-  
-  // Önceki aya geç
-  const prevMonth = () => {
-    setCurrentDate(prev => {
-      const prevDate = new Date(prev);
-      prevDate.setMonth(prevDate.getMonth() - 1);
-      return prevDate;
-    });
-  };
-  
+    return () => { disposed = true; };
+  }, [calendarParams, showEquipment, showProjects, revision]);
+
+  const moveMonth = (delta: number) => setCurrentDate(date => {
+    const next = new Date(date.getFullYear(), date.getMonth() + delta, 1);
+    const last = new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate();
+    next.setDate(Math.min(date.getDate(), last));
+    return next;
+  });
+  const nextMonth = () => moveMonth(1);
+  const prevMonth = () => moveMonth(-1);
+
   const goToToday = () => {
     setCurrentDate(new Date());
   };
-  
+
   // Ayın ilk gününü ve toplam gün sayısını hesapla
-  const getMonthDetails = (date: Date) => {
+  function getMonthDetails(date: Date) {
     const year = date.getFullYear();
     const month = date.getMonth();
-    
+
     // Ayın ilk günü
     const firstDay = new Date(year, month, 1);
-    
+
     // Ayın son günü
     const lastDay = new Date(year, month + 1, 0);
-    
+
     // Ayın toplam gün sayısı
     const daysInMonth = lastDay.getDate();
-    
+
     // Ayın ilk gününün hafta içi gününü al (0: Pazar, 1: Pazartesi, ...)
     let firstDayOfWeek = firstDay.getDay();
     if (firstDayOfWeek === 0) firstDayOfWeek = 7; // Pazar günü 7'ye ayarlanıyor
-    
+
     return { firstDayOfWeek, daysInMonth, year, month };
   };
 
-  const getStartOfWeek = (date: Date) => {
+  function getStartOfWeek(date: Date) {
     const d = new Date(date);
     const day = d.getDay(); // 0 Pazar
     const diffToMonday = day === 0 ? -6 : 1 - day; // Pazartesi başlangıç
@@ -263,18 +260,18 @@ export default function Calendar() {
     x.setHours(0, 0, 0, 0);
     return x.toISOString();
   };
-  
+
   // Ay ismini al - Admin paneli i18n dışında olduğu için sabit Türkçe kullan
   const getMonthName = (date: Date) => {
     const months = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
     return `${months[date.getMonth()]} ${date.getFullYear()}`;
   };
-  
+
   // Belirli bir gün için etkinlikleri getir
   function getEventsForDay(day: number, year: number, month: number): Event[] {
     const date = new Date(year, month, day);
     const events: Event[] = [];
-    
+
     // Projeleri ekle
     if (showProjects) {
       projects
@@ -282,6 +279,7 @@ export default function Calendar() {
           if (!project.startDate) return false;
           const startDate = new Date(project.startDate);
           const endDate = project.endDate ? new Date(project.endDate) : startDate;
+          startDate.setHours(0, 0, 0, 0);
           return date >= startDate && date <= endDate;
         })
         .forEach(project => {
@@ -295,7 +293,7 @@ export default function Calendar() {
           });
         });
     }
-    
+
     // Bakımları ekle
     if (showEquipment) {
       maintenances
@@ -315,7 +313,7 @@ export default function Calendar() {
           });
         });
     }
-    
+
     return events;
   }
 
@@ -400,18 +398,18 @@ export default function Calendar() {
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
   }, []);
-  
+
   // Ay görünümü oluştur
   const renderMonth = () => {
     const { firstDayOfWeek, daysInMonth, year, month } = getMonthDetails(currentDate);
-    
+
     // Takvim hücreleri oluştur
     const days = Array.from({ length: daysInMonth }, (_, i) => {
       const day = i + 1;
       const date = new Date(year, month, day);
       date.setHours(0, 0, 0, 0);
       const events = getEventsForDay(day, year, month);
-      
+
       return {
         day,
         date,
@@ -427,7 +425,7 @@ export default function Calendar() {
       const date = new Date(year, month - 1, day);
       date.setHours(0, 0, 0, 0);
       const events = getEventsForDay(day, year, month - 1);
-      
+
       return {
         day,
         date,
@@ -445,7 +443,7 @@ export default function Calendar() {
       const date = new Date(year, month + 1, day);
       date.setHours(0, 0, 0, 0);
       const events = getEventsForDay(day, year, month + 1);
-      
+
       return {
         day,
         date,
@@ -525,8 +523,8 @@ export default function Calendar() {
                         </div>
                         <div className="flex-grow overflow-y-auto mt-1">
                           {cell.events.map((event: Event, eventIndex) => {
-                            const href = event.type === 'maintenance' 
-                              ? `/admin/maintenance/edit?id=${event.id}` 
+                            const href = event.type === 'maintenance'
+                              ? `/admin/maintenance/edit?id=${event.id}`
                               : `/admin/projects/view?id=${event.id}`;
                             return (
                               <Link href={href} key={eventIndex}>
@@ -541,7 +539,7 @@ export default function Calendar() {
                                     })
                                   }
                                   className={`p-1 mb-1 text-xs rounded truncate cursor-move ${
-                                  event.type === 'maintenance' 
+                                  event.type === 'maintenance'
                                     ? 'bg-purple-100 dark:bg-purple-800 text-purple-800 dark:text-purple-200'
                                     : statusColors[event.status]
                                 }`}>
@@ -755,7 +753,7 @@ export default function Calendar() {
       </div>
     );
   };
-  
+
   // Yükleniyor durumu - hook'lardan SONRA kontrol edilmeli
   if (loading) {
     return (
@@ -768,20 +766,31 @@ export default function Calendar() {
     );
   }
 
-  const handleDownloadIcs = () => {
-    const startOfMonth = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1);
-    const endOfMonth = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0, 23, 59, 59, 999);
-    const params = new URLSearchParams({
-      startDate: startOfMonth.toISOString(),
-      endDate: endOfMonth.toISOString(),
-      status: selectedProjectStatuses.join(','),
-    });
-    window.location.href = `/api/calendar/ics?${params.toString()}`;
+  const handleDownloadIcs = async () => {
+    if (downloading) return;
+    setDownloading(true);
+    try {
+      const { data } = await apiClient.get<Blob>('/calendar/ics', { params: calendarParams, responseType: 'blob' });
+      if (!data.type.startsWith('text/calendar')) throw new Error('Takvim formatı geçersiz');
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(data);
+      link.download = 'skpro-calendar.ics';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    } catch {
+      toast.error('Takvim dosyası indirilemedi');
+    } finally {
+      setDownloading(false);
+    }
   };
 
   const handleImportIcs = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || importing) return;
+    e.target.value = '';
+    setImportErrors([]);
 
     if (!file.name.toLowerCase().endsWith('.ics') && file.type !== 'text/calendar') {
       toast.error('Sadece .ics dosyaları yüklenebilir');
@@ -793,34 +802,22 @@ export default function Calendar() {
       const formData = new FormData();
       formData.append('file', file);
 
-      /** apiClient yerine native fetch — withCredentials cookie'yi otomatik gönderir */
-      const response = await fetch('/api/calendar/import', {
-        method: 'POST',
-        credentials: 'include',
-        body: formData,
-      });
-
-      const data = await response.json();
-
-      if (response.ok && data.success) {
-        toast.success(data.message || 'iCal dosyası başarıyla içe aktarıldı');
-        setShowImportModal(false);
-        if (importFileInputRef.current) {
-          importFileInputRef.current.value = '';
-        }
-        // Takvimi yenile
-        window.location.reload();
-      } else {
-        throw new Error(data.message || 'iCal import başarısız');
+      const { data } = await apiClient.post('/calendar/import', formData);
+      const result = data.result;
+      if (result?.success > 0) setRevision(current => current + 1);
+      if (!data.success || result?.failed > 0) {
+        setImportErrors([data.message || 'Aktarım tamamlanamadı', ...(result?.errors || [])]);
+        return;
       }
+      toast.success(data.message || 'iCal dosyası başarıyla içe aktarıldı');
+      setShowImportModal(false);
     } catch (error: any) {
-      logger.error('iCal import hatası:', error);
-      toast.error(error.message || 'iCal dosyası içe aktarılırken bir hata oluştu');
+      setImportErrors([error.response?.data?.message || 'iCal dosyası içe aktarılamadı']);
     } finally {
       setImporting(false);
     }
   };
-  
+
   return (
     <div className="space-y-6">
       {/* Başlık */}
@@ -829,9 +826,13 @@ export default function Calendar() {
           <h1 className="text-2xl font-bold text-gray-800 dark:text-white">Proje Takvimi</h1>
           <p className="mt-1 text-gray-600 dark:text-gray-300">Planlanan ve devam eden tüm projelerinizi görüntüleyin</p>
         </div>
-        
+
         <div className="flex flex-wrap gap-2">
+          <Link href="/admin/calendar/settings/" className="px-3 py-1 text-sm rounded-md bg-gray-100 dark:bg-gray-700">
+            Takvim Bağlantıları
+          </Link>
           <button
+            disabled={downloading}
             onClick={handleDownloadIcs}
             className="px-3 py-1 text-sm rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600"
             aria-label="iCal indir"
@@ -839,7 +840,7 @@ export default function Calendar() {
             iCal İndir
           </button>
           <button
-            onClick={() => setShowImportModal(true)}
+            onClick={() => { setImportErrors([]); setShowImportModal(true); }}
             className="px-3 py-1 text-sm rounded-md bg-blue-100 dark:bg-blue-800 text-blue-800 dark:text-blue-200 hover:bg-blue-200 dark:hover:bg-blue-700"
             aria-label="iCal içe aktar"
           >
@@ -877,7 +878,7 @@ export default function Calendar() {
           </button>
         </div>
       </div>
-      
+
       {/* Filtreler */}
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-4">
         <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">Filtreler</h3>
@@ -891,7 +892,7 @@ export default function Calendar() {
                   key={status}
                   onClick={() => {
                     if (selectedProjectStatuses.includes(status)) {
-                      setSelectedProjectStatuses(prevStatuses => 
+                      setSelectedProjectStatuses(prevStatuses =>
                         prevStatuses.filter(s => s !== status)
                       );
                     } else {
@@ -909,7 +910,7 @@ export default function Calendar() {
               ))}
             </div>
           </div>
-          
+
           {/* Görüntüleme Seçenekleri */}
           <div className="space-y-2 ml-4">
             <p className="text-xs font-medium text-gray-500 dark:text-gray-400">Görüntüleme</p>
@@ -936,14 +937,14 @@ export default function Calendar() {
           </div>
         </div>
       </div>
-      
+
       {/* Takvim Görünümü */}
       <div className="space-y-4">
         {view === 'month' && renderMonth()}
         {view === 'week' && renderWeek()}
         {view === 'day' && renderDay()}
       </div>
-      
+
       {/* Lejant */}
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-4">
         <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">Renk Kodları</h3>
@@ -995,6 +996,11 @@ export default function Calendar() {
                 İptal
               </button>
             </div>
+            {importErrors.length > 0 && (
+              <ul role="alert" className="max-h-40 overflow-auto text-sm text-red-700 dark:text-red-300">
+                {importErrors.map((message, index) => <li key={index}>{message}</li>)}
+              </ul>
+            )}
             {importing && (
               <div className="mt-4 text-center">
                 <svg className="animate-spin h-5 w-5 text-blue-600 mx-auto" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
@@ -1009,4 +1015,4 @@ export default function Calendar() {
       )}
     </div>
   );
-} 
+}

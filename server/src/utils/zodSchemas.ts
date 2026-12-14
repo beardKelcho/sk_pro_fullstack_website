@@ -18,19 +18,21 @@ export const resetPasswordSchema = z.object({
 // Site Image Schemas
 export const siteImageCategoryEnum = z.enum(['project', 'gallery', 'hero', 'about', 'video', 'other']);
 
+const mediaBoolean = z.preprocess(value => value === 'false' ? false : value === 'true' ? true : value, z.boolean());
+
 export const createSiteImageSchema = z.object({
     filename: z.string().optional(),
     originalName: z.string().optional(),
     category: siteImageCategoryEnum.default('gallery'),
     order: z.coerce.number().default(0),
-    isActive: z.coerce.boolean().default(true),
+    isActive: mediaBoolean.default(true),
     // File upload fields are handled separately usually, but metadata can be validated here
 });
 
 export const updateSiteImageSchema = z.object({
     category: siteImageCategoryEnum.optional(),
     order: z.coerce.number().optional(),
-    isActive: z.coerce.boolean().optional(),
+    isActive: mediaBoolean.optional(),
     title: z.string().optional(),
     description: z.string().optional()
 });

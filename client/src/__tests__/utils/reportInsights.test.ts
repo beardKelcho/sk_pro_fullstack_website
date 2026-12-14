@@ -20,6 +20,12 @@ const projects = [
 ] satisfies Project[];
 
 describe('reportInsights', () => {
+  it('toplu stokta kart yerine adedi sayar ve boşalan depoyu müsait göstermez', () => {
+    const stock = [6, 0].map(quantity => ({ ...inventoryItems[0], trackingType: 'BULK' as const, quantity }));
+    expect(buildInventoryStatusStats(stock)[0].value).toBe(6);
+    expect(buildReportSummaryCards(stock, [], 'all')[1].value).toBe('6');
+  });
+
   it('envanter durum istatistiklerini toplar', () => {
     const stats = buildInventoryStatusStats(inventoryItems);
 

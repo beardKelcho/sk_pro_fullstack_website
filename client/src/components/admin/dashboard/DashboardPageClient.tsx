@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useDashboard } from '@/hooks/useDashboard';
-import type { Widget } from '@/services/widgetService';
+import { toast } from 'react-toastify';
+import { getUserWidgets, createWidget, updateWidget, type Widget } from '@/services/widgetService';
 import type { Project } from '@/services/projectService';
 import StatCardWidget from '@/components/admin/widgets/StatCardWidget';
 import dynamic from 'next/dynamic';
@@ -26,6 +27,15 @@ const BarChartWidget = dynamic(() => import('@/components/admin/widgets/BarChart
   loading: () => <div className="animate-pulse bg-gray-100 dark:bg-gray-800 h-64 rounded-xl border border-gray-200 dark:border-gray-700"></div>
 });
 
+const sections = {
+  projects: 'Son Projeler',
+  stats: 'Özet kartları',
+  clients: 'Proje durumu ve müşteriler',
+  equipment: 'Ekipman ve yaklaşan bakımlar',
+  trends: 'Görev ve aylık aktivite grafikleri',
+};
+const sectionKeys = Object.keys(sections) as Array<keyof typeof sections>;
+
 export default function Dashboard() {
   const {
     stats,
@@ -39,6 +49,39 @@ export default function Dashboard() {
   } = useDashboard();
 
   const [isCustomizing, setIsCustomizing] = useState(false);
+  const [layout, setLayout] = useState<Widget | null>();
+  const [layoutError, setLayoutError] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [draft, setDraft] = useState<string[]>([]);
+  const hidden: string[] = Array.isArray(layout?.settings?.hidden) ? layout.settings.hidden : [];
+  const visible = (key: keyof typeof sections) => !(isCustomizing ? draft : hidden).includes(key);
+
+  useEffect(() => {
+    let active = true;
+    setLayoutError(false);
+    getUserWidgets().then(widgets => {
+      if (active) setLayout(widgets.find(w => w.type === 'CUSTOM' && w.settings?.kind === 'dashboard-sections') ?? null);
+    }).catch(() => { if (active) setLayoutError(true); });
+    return () => { active = false; };
+  }, [retry]);
+
+  const saveLayout = async () => {
+    setSaving(true);
+    try {
+      const settings = { kind: 'dashboard-sections', hidden: draft };
+      const saved = layout?._id
+        ? await updateWidget(layout._id, { settings })
+        : await createWidget({ type: 'CUSTOM', title: 'Dashboard bölümleri', settings, isVisible: false });
+      setLayout(saved);
+      setIsCustomizing(false);
+      toast.success('Dashboard düzeni kaydedildi');
+    } catch {
+      toast.error('Düzen kaydedilemedi. Tekrar deneyin.');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   type DashboardProject = Project & {
     client?: {
@@ -123,90 +166,124 @@ export default function Dashboard() {
           <p className="text-gray-600 dark:text-gray-300 mt-1">Yönetim Paneli</p>
         </div>
         <button
-          onClick={() => setIsCustomizing(!isCustomizing)}
+          disabled={saving || (layout === undefined && !layoutError)}
+          onClick={() => {
+            if (layoutError) setRetry(n => n + 1);
+            else if (isCustomizing) void saveLayout();
+            else { setDraft(hidden); setIsCustomizing(true); }
+          }}
           className="px-4 py-2 bg-[#0066CC] dark:bg-primary-light hover:bg-[#0055AA] text-white rounded-md flex items-center gap-2"
         >
-          {isCustomizing ? 'Özelleştirmeyi Bitir' : 'Dashboard\'u Özelleştir'}
+          {layoutError ? 'Düzeni Yeniden Yükle' : saving ? 'Kaydediliyor…' : isCustomizing ? 'Düzeni Kaydet' : 'Dashboard\'u Özelleştir'}
         </button>
       </div>
 
+      {isCustomizing && (
+        <fieldset disabled={saving} className="rounded-lg border p-4 dark:border-gray-700">
+          <legend className="px-2 font-medium">Görünecek bölümler</legend>
+          <div className="flex flex-wrap gap-4">
+            {sectionKeys.map(key => (
+              <label key={key} className="flex items-center gap-2">
+                <input type="checkbox" name={key} checked={visible(key)}
+                  onChange={() => setDraft(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key])} />
+                {sections[key]}
+              </label>
+            ))}
+          </div>
+          <div className="mt-4 flex gap-4 text-sm">
+            <button type="button" className="text-blue-600" onClick={() => setDraft([])}>Tümünü göster</button>
+            <button type="button" onClick={() => setIsCustomizing(false)}>İptal</button>
+          </div>
+        </fieldset>
+      )}
+
       {/* Projects List */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm ring-1 ring-black/5 dark:ring-white/10 overflow-hidden">
-        <div className="px-6 py-5 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center">
-          <h2 className="font-semibold text-lg text-gray-800 dark:text-white">Son Projeler</h2>
-          <Link href="/admin/projects" className="text-sm text-blue-600 hover:underline">Tümünü Gör</Link>
-        </div>
-        <div className="p-4">
-          {recentProjects.length > 0 ? (
-            <div className="max-h-80 overflow-y-auto divide-y divide-gray-200 dark:divide-gray-700">
-              {dashboardProjects.map((project) => (
-                <Link key={project.id || project._id} href={`/admin/projects/view?id=${project.id || project._id}`} className="block py-3 hover:bg-gray-50 dark:hover:bg-gray-900/30 transition-colors">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-sm font-medium text-gray-900 dark:text-white">{project.name}</p>
-                      <p className="text-xs text-gray-500">{project.client?.companyName || project.client?.name} • {formatDate(project.startDate)}</p>
+      {visible('projects') && (
+        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm ring-1 ring-black/5 dark:ring-white/10 overflow-hidden">
+          <div className="px-6 py-5 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center">
+            <h2 className="font-semibold text-lg text-gray-800 dark:text-white">Son Projeler</h2>
+            <Link href="/admin/projects" className="text-sm text-blue-600 hover:underline">Tümünü Gör</Link>
+          </div>
+          <div className="p-4">
+            {recentProjects.length > 0 ? (
+              <div className="max-h-80 overflow-y-auto divide-y divide-gray-200 dark:divide-gray-700">
+                {dashboardProjects.map((project) => (
+                  <Link key={project.id || project._id} href={`/admin/projects/view?id=${project.id || project._id}`} className="block py-3 hover:bg-gray-50 dark:hover:bg-gray-900/30 transition-colors">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-medium text-gray-900 dark:text-white">{project.name}</p>
+                        <p className="text-xs text-gray-500">{project.client?.companyName || project.client?.name} • {formatDate(project.startDate)}</p>
+                      </div>
+                      <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${getProjectStatusBadgeClass(project.status)}`}>
+                        {getStatusName('project', project.status)}
+                      </span>
                     </div>
-                    <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${getProjectStatusBadgeClass(project.status)}`}>
-                      {getStatusName('project', project.status)}
-                    </span>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          ) : <p className="text-center py-4 text-gray-500">Proje bulunamadı.</p>}
+                  </Link>
+                ))}
+              </div>
+            ) : <p className="text-center py-4 text-gray-500">Proje bulunamadı.</p>}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Stat Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <StatCardWidget widget={makeWidget({ type: 'STAT_CARD', title: 'Toplam Ekipman', settings: { statType: 'equipment_total' } })} dashboardStats={dashboardStats} isEditable={isCustomizing} />
-        <StatCardWidget widget={makeWidget({ type: 'STAT_CARD', title: 'Aktif Projeler', settings: { statType: 'projects_active' } })} dashboardStats={dashboardStats} isEditable={isCustomizing} />
-        <StatCardWidget widget={makeWidget({ type: 'STAT_CARD', title: 'Açık Görevler', settings: { statType: 'tasks_open' } })} dashboardStats={dashboardStats} isEditable={isCustomizing} />
-      </div>
+      {visible('stats') && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <StatCardWidget widget={makeWidget({ type: 'STAT_CARD', title: 'Toplam Ekipman', settings: { statType: 'equipment_total' } })} dashboardStats={dashboardStats} />
+          <StatCardWidget widget={makeWidget({ type: 'STAT_CARD', title: 'Aktif Projeler', settings: { statType: 'projects_active' } })} dashboardStats={dashboardStats} />
+          <StatCardWidget widget={makeWidget({ type: 'STAT_CARD', title: 'Açık Görevler', settings: { statType: 'tasks_open' } })} dashboardStats={dashboardStats} />
+        </div>
+      )}
 
       {/* Charts Row 1 */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        <div className="xl:col-span-2 min-h-[380px]">
-          {chartsLoading && !chartData ? chartSkeleton : (
-            <DonutChartWidget widget={makeWidget({ type: 'DONUT_CHART', title: 'Proje Durumu', settings: { chartType: 'project_status' } })} chartData={chartData || undefined} isEditable={isCustomizing} />
-          )}
+      {visible('clients') && (
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+          <div className="xl:col-span-2 min-h-[380px]">
+            {chartsLoading && !chartData ? chartSkeleton : (
+              <DonutChartWidget widget={makeWidget({ type: 'DONUT_CHART', title: 'Proje Durumu', settings: { chartType: 'project_status' } })} chartData={chartData || undefined} />
+            )}
+          </div>
+          <div className="min-h-[190px]">
+            <StatCardWidget widget={makeWidget({ type: 'STAT_CARD', title: 'Müşteriler', settings: { statType: 'clients_total' } })} dashboardStats={dashboardStats} />
+          </div>
         </div>
-        <div className="min-h-[190px]">
-          <StatCardWidget widget={makeWidget({ type: 'STAT_CARD', title: 'Müşteriler', settings: { statType: 'clients_total' } })} dashboardStats={dashboardStats} isEditable={isCustomizing} />
-        </div>
-      </div>
+      )}
 
       {/* Charts Row 2 */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <div className="min-h-[380px]">
-          {chartsLoading && !chartData ? chartSkeleton : (
-            <PieChartWidget widget={makeWidget({ type: 'PIE_CHART', title: 'Ekipman Durumu', settings: { chartType: 'equipment_status' } })} chartData={chartData || undefined} isEditable={isCustomizing} />
-          )}
-        </div>
-        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm overflow-hidden">
-          <div className="px-6 py-5 border-b border-gray-200 dark:border-gray-700">
-            <h2 className="font-semibold text-lg">Yaklaşan Bakımlar</h2>
+      {visible('equipment') && (
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+          <div className="min-h-[380px]">
+            {chartsLoading && !chartData ? chartSkeleton : (
+              <PieChartWidget widget={makeWidget({ type: 'PIE_CHART', title: 'Ekipman Durumu', settings: { chartType: 'equipment_status' } })} chartData={chartData || undefined} />
+            )}
           </div>
-          <div className="p-4 max-h-80 overflow-y-auto">
-            {upcomingMaintenances.length > 0 ? upcomingMaintenances.map(m => (
-              <div key={m._id} className="py-2 border-b last:border-0 border-gray-100 dark:border-gray-700">
-                <p className="text-sm font-medium">{m.equipment?.name}</p>
-                <p className="text-xs text-gray-500">{formatDate(m.scheduledDate)}</p>
-              </div>
-            )) : <p className="text-gray-500 text-center">Bakım yok</p>}
+          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm overflow-hidden">
+            <div className="px-6 py-5 border-b border-gray-200 dark:border-gray-700">
+              <h2 className="font-semibold text-lg">Yaklaşan Bakımlar</h2>
+            </div>
+            <div className="p-4 max-h-80 overflow-y-auto">
+              {upcomingMaintenances.length > 0 ? upcomingMaintenances.map(m => (
+                <div key={m._id} className="py-2 border-b last:border-0 border-gray-100 dark:border-gray-700">
+                  <p className="text-sm font-medium">{m.equipment?.name}</p>
+                  <p className="text-xs text-gray-500">{formatDate(m.scheduledDate)}</p>
+                </div>
+              )) : <p className="text-gray-500 text-center">Bakım yok</p>}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Charts Row 3 */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {chartsLoading && !chartData ? chartSkeleton : (
-          <LineChartWidget widget={makeWidget({ type: 'LINE_CHART', title: 'Görev Trendi', settings: { chartType: 'task_completion' } })} chartData={chartData || undefined} isEditable={isCustomizing} />
-        )}
-        {chartsLoading && !chartData ? chartSkeleton : (
-          <BarChartWidget widget={makeWidget({ type: 'BAR_CHART', title: 'Aylık Aktivite', settings: { chartType: 'monthly_activity' } })} chartData={chartData || undefined} isEditable={isCustomizing} />
-        )}
-      </div>
+      {visible('trends') && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {chartsLoading && !chartData ? chartSkeleton : (
+            <LineChartWidget widget={makeWidget({ type: 'LINE_CHART', title: 'Görev Trendi', settings: { chartType: 'task_completion' } })} chartData={chartData || undefined} />
+          )}
+          {chartsLoading && !chartData ? chartSkeleton : (
+            <BarChartWidget widget={makeWidget({ type: 'BAR_CHART', title: 'Aylık Aktivite', settings: { chartType: 'monthly_activity' } })} chartData={chartData || undefined} />
+          )}
+        </div>
+      )}
     </div>
   );
 }

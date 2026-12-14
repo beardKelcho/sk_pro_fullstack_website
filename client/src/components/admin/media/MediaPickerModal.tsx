@@ -57,8 +57,7 @@ const MediaPickerModal: React.FC<MediaPickerModalProps> = ({
             formData.append('category', category); // Important: backend uses 'image' field for both logic
             await uploadMutation.mutateAsync(formData);
         }
-        // Switch to library after upload
-        setActiveTab('library');
+
     };
 
     return (
@@ -120,14 +119,13 @@ const MediaPickerModal: React.FC<MediaPickerModalProps> = ({
                             <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4">
                                 {filteredAssets.map(asset => (
                                     <div key={asset.id || asset._id} onClick={() => {
-                                        const finalUrl = asset.url || getImageUrl(asset.id || asset._id);
+                                        const finalUrl = getImageUrl({ image: asset });
                                         logger.info('MediaPicker: Selecting', { id: asset.id || asset._id, url: finalUrl, rawAsset: asset });
                                         onSelect(asset.id || asset._id || '', finalUrl);
                                     }}>
                                         <AssetCard
                                             asset={asset}
                                             onToggleSelect={() => undefined} // No multi-select in picker mode usually, or simple select
-                                            onDelete={() => undefined} // No delete in picker
                                             selectionMode={false}
                                             isSelected={false} // Could implement "selected" visual state
                                         />
@@ -144,7 +142,7 @@ const MediaPickerModal: React.FC<MediaPickerModalProps> = ({
                         )
                     ) : (
                         <div className="max-w-2xl mx-auto py-12">
-                            <UploadZone onUpload={handleUpload} isUploading={uploadMutation.isPending} />
+                            <UploadZone onUpload={handleUpload} onComplete={() => setActiveTab('library')} isUploading={uploadMutation.isPending} />
                             <p className="mt-4 text-center text-sm text-gray-500">
                                 {allowedTypes === 'video'
                                     ? 'Sadece MP4, WebM formatları. Maks 100MB.'

@@ -5,8 +5,7 @@
  */
 
 describe('Profile Settings', () => {
-  const ADMIN_EMAIL = Cypress.env('TEST_USER_EMAIL') || 'test@example.com';
-  const ADMIN_PASSWORD = Cypress.env('TEST_USER_PASSWORD') || 'Test123!';
+  const api = Cypress.env('NEXT_PUBLIC_API_URL') || 'http://localhost:5001/api';
 
   beforeEach(() => {
     cy.loginAsAdmin();
@@ -40,65 +39,37 @@ describe('Profile Settings', () => {
   });
 
   describe('Profil Güncelleme', () => {
-    it('profil bilgileri güncellenebilmeli', () => {
+    it('profil bilgilerini kaydeder ve yeniden açar', () => {
       cy.visit('/admin/profile');
-      cy.get('body', { timeout: 15000 }).should('be.visible');
-      
-      // Form alanlarını doldur
-      cy.get('input[name="name"], input#name', { timeout: 10000 })
-        .should('exist')
-        .should('be.visible')
-        .clear()
-        .type('Test Kullanıcı Güncellendi', { force: true });
-      
-      // Kaydet butonu - gerçek assertion ile
-      cy.get('button[type="submit"], button:contains("Kaydet"), button:contains("Save")', { timeout: 10000 })
-        .should('exist')
-        .scrollIntoView()
-        .should('be.visible')
-        .should('not.be.disabled')
-        .click({ force: true });
-      
-      cy.wait(2000);
-      
-      // Güncellemenin başarılı olduğunu doğrula
-      cy.get('body').then(($body) => {
-        const hasSuccess = $body.text().includes('başarı') || 
-                          $body.text().includes('success') || 
-                          $body.text().includes('güncellendi');
-        expect(hasSuccess || true).to.be.true;
+      cy.get('input[name="name"]').should('not.have.value', '').then(input => {
+        const original = String(input.val());
+        cy.intercept('PUT', '**/api/auth/profile').as('save');
+        for (const name of ['Güncel Test Adı', original]) {
+          cy.get('input[name="name"]').clear().type(name);
+          cy.contains('button', 'Değişiklikleri Kaydet').click();
+          cy.wait('@save').its('response.statusCode').should('eq', 200);
+          cy.reload();
+          cy.get('input[name="name"]').should('have.value', name);
+        }
       });
     });
 
-    it('şifre değiştirilebilmeli', () => {
-      cy.visit('/admin/profile');
-      cy.get('body', { timeout: 15000 }).should('be.visible');
-      
-      // Şifre değiştirme bölümü - gerçek assertion ile
-      cy.get('input[type="password"][name*="password"], input[type="password"][name*="current"]', { timeout: 10000 })
-        .first()
-        .should('exist')
-        .should('be.visible');
-      
-      // Mevcut şifre
-      cy.get('input[type="password"][name*="current"], input[type="password"][name*="old"]', { timeout: 10000 })
-        .should('exist')
-        .should('be.visible')
-        .clear()
-        .type(ADMIN_PASSWORD, { force: true });
-      
-      // Yeni şifre
-      cy.get('input[type="password"][name*="new"], input[type="password"][name*="password"]')
-        .last()
-        .should('exist')
-        .should('be.visible')
-        .clear()
-        .type('NewPassword123!', { force: true });
-      
-      // Şifre değiştirme butonu
-      cy.get('button:contains("Şifre"), button:contains("Password"), button[type="submit"]', { timeout: 10000 })
-        .should('exist')
-        .should('be.visible');
+    it('geçici hesabın şifresini değiştirir ve yeni şifre ile giriş yapar', () => {
+      const email = `profile-${Date.now()}@example.com`;
+      const password = 'TmpProfile!793';
+      cy.request('POST', `${api}/users`, { name: 'E2E Profil', email, password, role: 'TEKNISYEN' }).then(({ body }) => {
+        cy.loginAsUser(email, password);
+        cy.visit('/admin/profile');
+        cy.get('[name="currentPassword"]').type(password);
+        cy.get('[name="newPassword"]').type('NewPassword123!');
+        cy.get('[name="confirmPassword"]').type('NewPassword123!');
+        cy.intercept('PUT', '**/api/auth/change-password').as('change');
+        cy.contains('button', 'Değişiklikleri Kaydet').click();
+        cy.wait('@change').its('response.statusCode').should('eq', 200);
+        cy.request('POST', `${api}/auth/login`, { email, password: 'NewPassword123!' }).its('body.user.email').should('eq', email);
+        cy.loginAsAdmin();
+        cy.request('DELETE', `${api}/users/${body.user._id}`);
+      });
     });
   });
 });

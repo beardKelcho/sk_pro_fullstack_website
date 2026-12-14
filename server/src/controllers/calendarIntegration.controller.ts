@@ -168,7 +168,7 @@ export const handleGoogleCalendarCallback = async (req: Request, res: Response) 
         expiresAt: expires_in ? new Date(Date.now() + expires_in * 1000) : undefined,
         syncEnabled: true,
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
 
     // Google Calendar Push Webhook (watch) kanalı oluştur
@@ -343,7 +343,7 @@ export const handleOutlookCalendarCallback = async (req: Request, res: Response)
         expiresAt: expires_in ? new Date(Date.now() + expires_in * 1000) : undefined,
         syncEnabled: true,
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
 
     return res.redirect(buildClientUrl('/admin/calendar/integrations?success=true', 'Outlook Calendar callback redirect'));

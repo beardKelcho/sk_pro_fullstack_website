@@ -6,6 +6,8 @@ import { sendPushNotification } from './pushNotificationService';
 import { sendToUser } from './realtime/realtimeHub';
 import { buildClientUrl } from '../config/clientOrigins';
 
+const escapeText = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
 export interface CreateNotificationParams {
   userId: mongoose.Types.ObjectId | string;
   type: 'TASK_ASSIGNED' | 'TASK_UPDATED' | 'PROJECT_STARTED' | 'PROJECT_UPDATED' | 'PROJECT_COMPLETED' | 'MAINTENANCE_REMINDER' | 'MAINTENANCE_DUE' | 'EQUIPMENT_ASSIGNED' | 'USER_INVITED' | 'SYSTEM';
@@ -19,7 +21,8 @@ export interface CreateNotificationParams {
 // Bildirim oluştur ve gönder
 export const createNotification = async (params: CreateNotificationParams): Promise<unknown> => {
   try {
-    const notification = await Notification.create({
+    const settings = await NotificationSettings.findOne({ userId: params.userId });
+    const notification = settings?.inAppEnabled === false ? null : await Notification.create({
       userId: params.userId,
       type: params.type,
       title: params.title,
@@ -30,7 +33,7 @@ export const createNotification = async (params: CreateNotificationParams): Prom
 
     // Real-time (SSE) bildirim (web/panel için)
     try {
-      sendToUser(String(params.userId), 'notification:new', {
+      if (notification) sendToUser(String(params.userId), 'notification:new', {
         _id: notification._id?.toString?.() || undefined,
         userId: String(params.userId),
         type: params.type,
@@ -46,8 +49,7 @@ export const createNotification = async (params: CreateNotificationParams): Prom
 
     // Push notification gönder (kullanıcı ayarlarına göre)
     try {
-      const settings = await NotificationSettings.findOne({ userId: params.userId });
-      
+
       // Kullanıcı push notification'ları aktif etmişse ve bu tip için izin vermişse gönder
       if (
         (!settings || settings.pushEnabled) &&
@@ -57,7 +59,7 @@ export const createNotification = async (params: CreateNotificationParams): Prom
           title: params.title,
           body: params.message,
           data: {
-            notificationId: notification._id.toString(),
+            ...(notification && { notificationId: notification._id.toString() }),
             type: params.type,
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             ...(params.data as any),
@@ -85,8 +87,7 @@ export const createNotification = async (params: CreateNotificationParams): Prom
     const shouldSendEmail = params.sendEmail || false;
     if (shouldSendEmail) {
       try {
-        const settings = await NotificationSettings.findOne({ userId: params.userId });
-        
+
         // Kullanıcı email notification'ları aktif etmişse ve bu tip için izin vermişse gönder
         if (
           (!settings || settings.emailEnabled) &&
@@ -97,8 +98,8 @@ export const createNotification = async (params: CreateNotificationParams): Prom
             const notificationsUrl = buildClientUrl('/admin/notifications', 'Bildirim bağlantısı');
             const emailHtml = `
               <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-                <h2 style="color: #0066CC;">${params.title}</h2>
-                <p>${params.message}</p>
+                <h2 style="color: #0066CC;">${escapeText(params.title)}</h2>
+                <p>${escapeText(params.message)}</p>
                 <p style="margin-top: 20px;">
                   <a href="${notificationsUrl}"
                      style="background-color: #0066CC; color: white; padding: 12px 24px; text-decoration: none; border-radius: 5px; display: inline-block;">

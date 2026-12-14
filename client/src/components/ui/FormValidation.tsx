@@ -7,21 +7,21 @@ import {
   type UseFormRegister,
 } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { z, ZodTypeAny } from 'zod';
+import { z, ZodType } from 'zod';
 
 interface FormChildProps<TFieldValues extends FieldValues> {
   register?: UseFormRegister<TFieldValues>;
   errors?: FieldErrors<TFieldValues>;
 }
 
-interface FormProps<T extends ZodTypeAny> {
+interface FormProps<T extends ZodType<FieldValues, FieldValues>> {
   schema: T;
   onSubmit: (data: z.infer<T>) => void;
   children: React.ReactNode;
   className?: string;
 }
 
-export function Form<T extends ZodTypeAny>({
+export function Form<T extends ZodType<FieldValues, FieldValues>>({
   schema,
   onSubmit,
   children,
@@ -31,14 +31,14 @@ export function Form<T extends ZodTypeAny>({
     register,
     handleSubmit,
     formState: { errors },
-  } = useForm<z.infer<T>>({
+  } = useForm<z.input<T>, unknown, z.output<T>>({
     resolver: zodResolver(schema),
   });
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className={`space-y-6 ${className}`}>
       {React.Children.map(children, (child) => {
-        if (React.isValidElement<FormChildProps<z.infer<T>>>(child)) {
+        if (React.isValidElement<FormChildProps<z.input<T>>>(child)) {
           return React.cloneElement(child, {
             register,
             errors,

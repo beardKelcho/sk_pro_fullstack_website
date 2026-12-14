@@ -228,6 +228,7 @@ const resolvers = {
       const { Project } = await import('../models');
       const project = await Project.create({
         ...args.input,
+        status: args.input.status as import('../models/Project').IProject['status'],
         client: args.input.clientId,
         team: args.input.teamIds || [],
         equipment: args.input.equipmentIds || [],
@@ -252,7 +253,7 @@ const resolvers = {
         updateData.equipment = updateData.equipmentIds;
         delete updateData.equipmentIds;
       }
-      const project = await Project.findByIdAndUpdate(args.id, updateData, { new: true });
+      const project = await Project.findByIdAndUpdate(args.id, updateData, { returnDocument: 'after' });
       if (!project) return null;
       const populated = await project.populate('client');
       const populated2 = await populated.populate('team');

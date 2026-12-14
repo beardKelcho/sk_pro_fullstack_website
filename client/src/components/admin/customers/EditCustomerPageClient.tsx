@@ -55,22 +55,22 @@ const EditCustomerPage: React.FC = () => {
     const fetchCustomer = async () => {
       try {
         const customer = await getCustomerById(customerId);
-        setFormData(customer);
-        
-        // Adresten il ve ilçeyi parse et
-        const customerAddress = customer.address || '';
-        const customerAny = customer as any;
-        if (customerAddress) {
-          const parts = customerAddress.split(',').map((p: string) => p.trim());
-          if (parts.length >= 2) {
-            setCity(parts[parts.length - 1]);
-            setDistrict(parts[parts.length - 2]);
-          } else if (customerAny.city) {
-            setCity(customerAny.city);
-          }
-        } else if (customerAny.city) {
-          setCity(customerAny.city);
+        let address = customer.address || '';
+        let savedCity = customer.city || '';
+        let savedDistrict = customer.district || '';
+        // Older records stored district/city at the end of the address.
+        const parts = address.split(',').map(part => part.trim());
+        if (!savedCity && parts.length >= 3 && cities.some(cityName => cityName === parts[parts.length - 1])) {
+          savedCity = parts.pop() || '';
+          savedDistrict = parts.pop() || '';
+          address = parts.join(', ');
+        } else if (savedCity && savedDistrict && address.endsWith(`${savedDistrict}, ${savedCity}`)) {
+          address = address.slice(0, -`${savedDistrict}, ${savedCity}`.length).replace(/,\s*$/, '');
         }
+        setFormData({ ...customer, name: customer.contactPerson || customer.name,
+          companyName: customer.companyName || customer.name, address, status: customer.status === 'Inactive' || customer.status === 'Pasif' ? 'Pasif' : 'Aktif' });
+        setCity(savedCity);
+        setDistrict(savedDistrict);
       } catch (error) {
         setErrors({ submit: 'Müşteri bilgileri alınamadı. Lütfen tekrar deneyin.' });
       } finally {
@@ -123,23 +123,8 @@ const EditCustomerPage: React.FC = () => {
     
     setLoading(true);
     try {
-      // Adresi il ve ilçe ile birleştir
-      const fullAddress = city && district 
-        ? `${formData.address ? formData.address + ', ' : ''}${district}, ${city}`
-        : formData.address || '';
-      // Customer interface'inde olmayan field'ları çıkar
-      const customerData = { ...formData };
-      delete customerData.city;
-      delete customerData.country;
-      delete customerData.taxNumber;
-      delete customerData.taxOffice;
-      delete customerData.website;
-      delete customerData.industry;
-      delete customerData.status;
-      await updateCustomer(customerId, {
-        ...customerData,
-        address: fullAddress,
-      });
+      await updateCustomer(customerId, { ...formData, contactPerson: formData.name,
+        name: formData.companyName || formData.name, city, district, address: formData.address || '' });
       toast.success('Müşteri başarıyla güncellendi');
       setSuccess(true);
       setTimeout(() => {

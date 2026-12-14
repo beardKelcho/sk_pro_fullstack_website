@@ -64,9 +64,9 @@ export const validateInput = async <T>(schema: z.ZodSchema<T>, data: unknown): P
     return { success: true, data: validatedData };
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return { 
-        success: false, 
-        error: error.errors.map(e => `${e.path.join('.')}: ${e.message}`).join(', ') 
+      return {
+        success: false,
+        error: error.issues.map(e => `${e.path.join('.')}: ${e.message}`).join(', ')
       };
     }
     return { success: false, error: 'Beklenmeyen bir hata oluştu' };
@@ -84,7 +84,7 @@ export const validateRequest = (schema: z.ZodSchema) => {
     try {
       const body = await req.json();
       const result = await validateInput(schema, body);
-      
+
       if (!result.success) {
         return new Response(JSON.stringify({
           success: false,
@@ -94,7 +94,7 @@ export const validateRequest = (schema: z.ZodSchema) => {
           headers: { 'Content-Type': 'application/json' }
         });
       }
-      
+
       return result.data;
     } catch (error) {
       return new Response(JSON.stringify({
@@ -112,7 +112,7 @@ export const validateRequest = (schema: z.ZodSchema) => {
 export const performanceMetricSchema = z.object({
   name: z.string().min(1, 'Metrik adı gereklidir.').max(100),
   value: z.number(),
-  metadata: z.record(z.any()).optional(),
+  metadata: z.record(z.string(), z.any()).optional(),
 });
 
 /**
@@ -138,7 +138,7 @@ export const sanitizeHTML = (html: string): string => {
  */
 export const sanitizeSQL = (str: string): string => {
   if (!str) return '';
-  
+
   // Tehlikeli karakterleri temizle
   return str
     .replace(/'/g, "''") // SQL içinde tek tırnak kaçışı
@@ -237,4 +237,4 @@ export function isValidPhoneNumber(phone: string): boolean {
   // Türkiye telefon numarası formatı: +90 5XX XXX XX XX veya 05XX XXX XX XX
   const phoneRegex = /^(\+90|0)?5\d{9}$/;
   return phoneRegex.test(phone.replace(/\s+/g, ''));
-} 
+}

@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { QRCode, QRScanHistory, Equipment, Project } from '../models';
 import { AppError } from '../types/common';
 import { generateQRCodeContent, generateQRCodeImage, parseQRCodeContent } from '../utils/qrGenerator';
@@ -99,45 +100,34 @@ class QrCodeService {
         const parsed = parseQRCodeContent(data.qrContent);
         if (!parsed.isValid) throw new AppError('Geçersiz QR kod formatı', 400);
 
-        const qrCode = await QRCode.findOne({ code: data.qrContent });
-        if (!qrCode) throw new AppError('QR kod bulunamadı', 404);
-
-        if (!qrCode.isActive) throw new AppError('Bu QR kod aktif değil', 403);
-
-        qrCode.scanCount += 1;
-        qrCode.lastScannedAt = new Date();
-        // If logged in
-        if (data.userId) {
-            // We can update lastScannedBy if schema allows? Schema populate suggests it exists.
-            // Need to check schema but safe to assume based on populate call above.
-            (qrCode as unknown as Record<string, unknown>).lastScannedBy = data.userId;
-        }
-        await qrCode.save();
-
-        let relatedItemData = null;
-        if (qrCode.relatedType === 'Equipment') {
-            relatedItemData = await Equipment.findById(qrCode.relatedId);
-        } else if (qrCode.relatedType === 'Project') {
-            relatedItemData = await Project.findById(qrCode.relatedId);
-        }
-
-        // Create History
-        const scanHistory = new QRScanHistory({
-            qrCode: qrCode._id,
-            scannedBy: data.userId,
-            action: data.action || 'VIEW',
-            relatedItem: data.relatedItem,
-            relatedItemType: data.relatedItemType,
-            notes: data.notes,
-            location: data.location
+        return mongoose.connection.transaction(async session => {
+            const qrCode = await QRCode.findOneAndUpdate(
+                { code: data.qrContent, isActive: true },
+                { $inc: { scanCount: 1 }, $set: { lastScannedAt: new Date(), lastScannedBy: data.userId } },
+                { session, returnDocument: 'after' }
+            );
+            if (!qrCode) {
+                if (await QRCode.exists({ code: data.qrContent }).session(session)) throw new AppError('Bu QR kod aktif değil', 403);
+                throw new AppError('QR kod bulunamadı', 404);
+            }
+            const isEquipment = qrCode.relatedType === 'Equipment';
+            const relatedItem = isEquipment
+                ? await Equipment.findById(qrCode.relatedId).session(session)
+                : await Project.findById(qrCode.relatedId).session(session);
+            if (!relatedItem) throw new AppError('İlişkili kayıt bulunamadı', 404);
+            const scanHistory = new QRScanHistory({
+                qrCode: qrCode._id,
+                equipment: isEquipment ? relatedItem._id : undefined,
+                scannedBy: data.userId,
+                action: data.action || 'VIEW',
+                relatedItem: isEquipment ? data.relatedItem : relatedItem._id,
+                relatedItemType: isEquipment ? data.relatedItemType : 'Project',
+                notes: data.notes,
+                location: data.location
+            });
+            await scanHistory.save({ session });
+            return { qrCode, relatedItem, scanHistory };
         });
-        await scanHistory.save();
-
-        return {
-            qrCode,
-            relatedItem: relatedItemData,
-            scanHistory
-        };
     }
 
     async getQRCodeById(id: string) {
@@ -184,8 +174,10 @@ class QrCodeService {
         const qrCode = await QRCode.findById(id);
         if (!qrCode) throw new AppError('QR kod bulunamadı', 404);
 
-        await QRScanHistory.deleteMany({ qrCode: qrCode._id });
-        await qrCode.deleteOne();
+        await mongoose.connection.transaction(async session => {
+            await QRScanHistory.deleteMany({ qrCode: qrCode._id }, { session });
+            await qrCode.deleteOne({ session });
+        });
     }
 
     async regenerateQRImage(id: string) {

@@ -375,6 +375,9 @@ const Projects: React.FC<ProjectsProps> = ({ initialProjects = [] }) => {
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label={lightbox ? lightbox.title : selectedVideo?.title}
                         className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/95 backdrop-blur-md p-4 sm:p-8"
                         onClick={() => setLightbox(null)}
                     >
@@ -398,6 +401,7 @@ const Projects: React.FC<ProjectsProps> = ({ initialProjects = [] }) => {
                                 </div>
                                 <button
                                     onClick={() => setLightbox(null)}
+                                    aria-label="Görseli kapat"
                                     className="p-2 rounded-full bg-white/10 hover:bg-white/20 transition-all border border-white/10 active:scale-95 group focus:outline-none"
                                 >
                                     <Icon name="close" className="w-6 h-6 group-hover:rotate-90 transition-transform duration-300" />
@@ -469,6 +473,9 @@ const Projects: React.FC<ProjectsProps> = ({ initialProjects = [] }) => {
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label={lightbox ? lightbox.title : selectedVideo?.title}
                         className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/98 backdrop-blur-lg p-4"
                         onClick={() => setSelectedVideo(null)}
                     >
@@ -486,6 +493,7 @@ const Projects: React.FC<ProjectsProps> = ({ initialProjects = [] }) => {
                                 </h4>
                                 <button
                                     onClick={() => setSelectedVideo(null)}
+                                    aria-label="Videoyu kapat"
                                     className="p-3 rounded-full bg-white/5 hover:bg-white/10 transition-all border border-white/10 group active:scale-95"
                                 >
                                     <Icon name="close" className="w-6 h-6 text-white group-hover:rotate-90 transition-transform duration-300" />

@@ -85,6 +85,7 @@ describe('Calendar Controller', () => {
     expect(payload.success).toBe(true);
     expect(payload.counts.events).toBe(2);
     expect(payload.events[0].type).toBe('project');
+    expect(payload.events[1].status).toBe('SCHEDULED');
   });
 
   describe('importCalendarIcs', () => {
@@ -144,6 +145,9 @@ END:VCALENDAR`;
       const payload = (mockResponse.json as jest.Mock).mock.calls[0][0];
       expect(payload.success).toBe(true);
       expect(payload.result.success).toBeGreaterThan(0);
+      expect(Project.create).toHaveBeenCalledWith(expect.objectContaining({
+        startDate: new Date('2026-01-15'), endDate: new Date('2026-01-15'),
+      }));
     });
 
     it('geçersiz iCal dosyası için 400 dönmeli', async () => {

@@ -32,12 +32,10 @@ export default function ForgotPassword() {
     setError('');
 
     try {
-      // Backend'de forgot-password endpoint'i olmalı
-      // Şimdilik mock response
       await authApi.forgotPassword({ email });
 
       setSuccess(true);
-      toast.success('Şifre sıfırlama bağlantısı e-posta adresinize gönderildi');
+      toast.success('Hesabınız varsa sıfırlama bağlantısı gönderilecektir.');
 
       // 3 saniye sonra login sayfasına yönlendir
       setTimeout(() => {
@@ -82,9 +80,9 @@ export default function ForgotPassword() {
                 <svg className="w-12 h-12 mx-auto mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
-                <p className="font-medium">E-posta gönderildi!</p>
+                <p className="font-medium">İstek alındı</p>
                 <p className="text-sm mt-2">
-                  Şifre sıfırlama bağlantısı <strong>{email}</strong> adresine gönderildi.
+                  <strong>{email}</strong> adresine kayıtlı bir hesabınız varsa şifre sıfırlama bağlantısı gönderilecektir.
                   Lütfen e-posta kutunuzu kontrol edin.
                 </p>
               </div>

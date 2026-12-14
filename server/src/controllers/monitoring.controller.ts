@@ -90,6 +90,7 @@ export const getMonitoringDashboard = async (req: Request, res: Response) => {
         const sessions = await Session.find({
           isActive: true,
           lastActivity: { $gte: cutoff },
+          expiresAt: { $gt: now },
         })
           .select('userId createdAt lastActivity')
           .lean();
@@ -139,15 +140,11 @@ export const getMonitoringDashboard = async (req: Request, res: Response) => {
       .sort((a, b) => b.count - a.count)
       .slice(0, 8);
 
-    // Performance: Şimdilik API sürelerinden türet (frontend ölçümü yoksa da gerçek bir sinyal)
-    const pageLoadEstimateAvg = avgApi ? Math.min(5000, avgApi * 3) : 0;
-    const pageLoadEstimateP95 = p95Api ? Math.min(8000, p95Api * 3) : 0;
-
     return res.status(200).json({
       performance: {
-        averagePageLoadTime: pageLoadEstimateAvg,
+        averagePageLoadTime: null,
         averageApiResponseTime: avgApi,
-        p95PageLoadTime: pageLoadEstimateP95,
+        p95PageLoadTime: null,
         p95ApiResponseTime: p95Api,
       },
       apiMetrics: {

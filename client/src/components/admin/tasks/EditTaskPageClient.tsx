@@ -94,10 +94,10 @@ export default function EditTaskPageClient() {
           description: task.description || '',
           priority,
           status,
-          dueDate: task.dueDate || '',
+          dueDate: task.dueDate?.slice(0, 10) || '',
           assignedTo,
           relatedProject,
-          notes: ''
+          notes: task.notes || ''
         });
         
         setLoading(false);
@@ -208,15 +208,16 @@ export default function EditTaskPageClient() {
       const taskData = {
         title: formData.title,
         description: formData.description,
+        notes: formData.notes,
         status: (formData.status === 'Atandı' ? 'TODO' :
                 formData.status === 'Devam Ediyor' ? 'IN_PROGRESS' :
                 formData.status === 'Tamamlandı' ? 'COMPLETED' : 'CANCELLED') as 'TODO' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED',
         priority: (formData.priority === 'Düşük' ? 'LOW' :
                  formData.priority === 'Orta' ? 'MEDIUM' :
                  formData.priority === 'Yüksek' ? 'HIGH' : 'URGENT') as 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT',
-        dueDate: formData.dueDate,
+        dueDate: formData.dueDate + 'T23:59:59.999Z',
         assignedTo: formData.assignedTo,
-        project: formData.relatedProject || undefined
+        project: formData.relatedProject || ''
       };
       await updateTask(taskId, taskData);
       toast.success('Görev başarıyla güncellendi');

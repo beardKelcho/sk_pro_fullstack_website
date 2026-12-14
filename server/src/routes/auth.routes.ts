@@ -1,12 +1,17 @@
+import { forgotPassword, resetPassword } from '../controllers/passwordReset.controller';
+import rateLimit from 'express-rate-limit';
 import express from 'express';
 import { authController } from '../controllers';
 import { authenticate } from '../middleware/auth.middleware';
 import { sanitizeInput } from '../middleware/inputValidation';
 import { validate } from '../middleware/zod.middleware';
-import { loginSchema } from '../utils/zodSchemas';
+import { loginSchema, requestPasswordResetSchema, resetPasswordSchema } from '../utils/zodSchemas';
 import { loginLimiter } from '../middleware/rateLimiters';
 
 const router = express.Router();
+const resetLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false });
+router.post('/forgot-password', resetLimiter, validate(requestPasswordResetSchema), forgotPassword);
+router.post('/reset-password', resetLimiter, validate(resetPasswordSchema), resetPassword);
 
 /**
  * @swagger

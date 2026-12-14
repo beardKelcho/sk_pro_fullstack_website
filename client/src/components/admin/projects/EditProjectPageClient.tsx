@@ -284,7 +284,8 @@ function EditProjectContent() {
         status: formData.status,
         team: formData.team || [],
         equipment: formData.equipment || [],
-        notes: formData.notes
+        notes: formData.notes,
+        budget: canViewBudget ? formData.budget : undefined
       };
       await updateProject(projectId, projectData as any);
       toast.success('Proje başarıyla güncellendi');

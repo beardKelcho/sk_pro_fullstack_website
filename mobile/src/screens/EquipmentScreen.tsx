@@ -1,6 +1,10 @@
+import { canEdit } from '../auth/editPermissions';
+import { useAuth } from '../auth/AuthContext';
+import { isOnline } from '../services/offlineService';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Modal,
   RefreshControl,
@@ -16,6 +20,17 @@ import { PrimaryButton } from '../components/PrimaryButton';
 
 export const EquipmentScreen: React.FC = () => {
   const [equipment, setEquipment] = useState<Equipment[]>([]);
+  const { user } = useAuth();
+  const editable = canEdit(user, 'equipment:update');
+  const pendingPage = React.useRef(false);
+  const latest = React.useRef(0);
+  const detailRequest = React.useRef(0);
+  const saving = React.useRef(false);
+  const closeDetails = () => {
+    if (saving.current) return;
+    detailRequest.current++;
+    setModalVisible(false);
+  };
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -23,17 +38,23 @@ export const EquipmentScreen: React.FC = () => {
   const [modalVisible, setModalVisible] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const appliedSearch = React.useRef('');
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
 
   const loadEquipment = async (pageNum: number = 1, append: boolean = false) => {
+    if (append && pendingPage.current) return;
+    pendingPage.current = true;
+    const request = ++latest.current;
     try {
       setError(null);
-      const params: any = { page: pageNum, limit: 20, sort: 'name' };
-      if (searchQuery.trim()) {
-        params.search = searchQuery.trim();
-      }
+      const params: NonNullable<Parameters<typeof getEquipment>[0]> = { page: pageNum, limit: 20, sort: 'name' };
+      const search = append ? appliedSearch.current : searchQuery.trim();
+      if (search) params.search = search;
       const data: EquipmentResponse = await getEquipment(params);
+      if (request !== latest.current) return;
+      appliedSearch.current = search;
+      setPage(pageNum);
       if (append) {
         setEquipment((prev) => [...prev, ...data.equipment]);
       } else {
@@ -41,45 +62,63 @@ export const EquipmentScreen: React.FC = () => {
       }
       setHasMore(data.page < data.totalPages);
     } catch (err: unknown) {
+      if (request !== latest.current) return;
+      setHasMore(false);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       setError((err as any).response?.data?.message || (err instanceof Error ? err.message : 'Ekipmanlar yüklenemedi'));
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (request === latest.current) {
+        pendingPage.current = false;
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   };
 
   const handleRefresh = () => {
     setRefreshing(true);
-    setPage(1);
     loadEquipment(1, false);
   };
 
   const handleSearch = () => {
-    setPage(1);
     loadEquipment(1, false);
   };
 
   const loadMore = () => {
     if (!loading && hasMore) {
       const nextPage = page + 1;
-      setPage(nextPage);
       loadEquipment(nextPage, true);
     }
   };
 
   const handleEquipmentPress = async (equipmentId: string) => {
+    const request = ++detailRequest.current;
+    setError(null);
     try {
+      const online = await isOnline();
+      if (request !== detailRequest.current) return;
+      if (!online) {
+        const cached = equipment.find(item => item._id === equipmentId);
+        if (cached) {
+          setSelectedEquipment(cached);
+          setModalVisible(true);
+          return;
+        }
+      }
       const response = await getEquipmentById(equipmentId);
+      if (request !== detailRequest.current) return;
       setSelectedEquipment(response.equipment);
       setModalVisible(true);
     } catch (err: unknown) {
+      if (request !== detailRequest.current) return;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       setError((err as any).response?.data?.message || (err instanceof Error ? err.message : 'Ekipman detayları yüklenemedi'));
     }
   };
 
   const handleStatusUpdate = async (equipmentId: string, newStatus: Equipment['status']) => {
+    if (!editable || saving.current) return;
+    saving.current = true;
     setUpdating(true);
     try {
       await updateEquipment(equipmentId, { status: newStatus });
@@ -89,9 +128,15 @@ export const EquipmentScreen: React.FC = () => {
       }
       setModalVisible(false);
     } catch (err: unknown) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      setError((err as any).response?.data?.message || (err instanceof Error ? err.message : 'Ekipman güncellenemedi'));
+      if (err instanceof Error && 'code' in err && err.code === 'OFFLINE_QUEUED') {
+        setModalVisible(false);
+        Alert.alert('Gönderim bekliyor', err.message);
+      } else {
+        const response = (err as { response?: { data?: { message?: string } } }).response;
+        Alert.alert('Güncelleme başarısız', response?.data?.message || 'Lütfen tekrar deneyin.');
+      }
     } finally {
+      saving.current = false;
       setUpdating(false);
     }
   };
@@ -109,7 +154,7 @@ export const EquipmentScreen: React.FC = () => {
         return '#0066CC';
       case 'MAINTENANCE':
         return '#FFA500';
-      case 'DAMAGED':
+      case 'RETIRED':
         return '#FF6B6B';
       default:
         return '#9FB2C8';
@@ -124,8 +169,10 @@ export const EquipmentScreen: React.FC = () => {
         return 'Kullanımda';
       case 'MAINTENANCE':
         return 'Bakımda';
-      case 'DAMAGED':
-        return 'Arızalı';
+      case 'RETIRED':
+        return 'Kullanım dışı';
+      case 'MISSING':
+        return 'Kayıp';
       default:
         return status;
     }
@@ -138,9 +185,10 @@ export const EquipmentScreen: React.FC = () => {
           {item.name}
         </Text>
         <View style={[styles.statusBadge, { backgroundColor: getStatusColor(item.status) }]}>
-          <Text style={styles.statusText}>{getStatusLabel(item.status)}</Text>
+          <Text style={styles.statusText}>{item.status === 'AVAILABLE' && item.quantity === 0 ? 'Stokta yok' : getStatusLabel(item.status)}</Text>
         </View>
       </View>
+      {item.trackingType === 'BULK' && <Text style={styles.equipmentType}>{item.quantity} adet</Text>}
       {item.type && <Text style={styles.equipmentType}>{item.type}</Text>}
       {item.model && <Text style={styles.equipmentModel}>Model: {item.model}</Text>}
       {item.serialNumber && <Text style={styles.equipmentSerial}>Seri: {item.serialNumber}</Text>}
@@ -194,7 +242,7 @@ export const EquipmentScreen: React.FC = () => {
       />
 
       {/* Equipment Detail Modal */}
-      <Modal visible={modalVisible} animationType="slide" transparent>
+      <Modal visible={modalVisible} animationType="slide" transparent onRequestClose={closeDetails}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <ScrollView>
@@ -218,9 +266,16 @@ export const EquipmentScreen: React.FC = () => {
               <View style={styles.modalInfo}>
                 <Text style={styles.modalLabel}>Durum:</Text>
                 <Text style={[styles.modalValue, { color: getStatusColor(selectedEquipment?.status || 'AVAILABLE') }]}>
-                  {selectedEquipment ? getStatusLabel(selectedEquipment.status) : '—'}
+                  {selectedEquipment?.status === 'AVAILABLE' && selectedEquipment.quantity === 0
+                    ? 'Stokta yok' : selectedEquipment ? getStatusLabel(selectedEquipment.status) : '—'}
                 </Text>
               </View>
+              {selectedEquipment?.trackingType === 'BULK' && (
+                <View style={styles.modalInfo}>
+                  <Text style={styles.modalLabel}>Miktar:</Text>
+                  <Text style={styles.modalValue}>{selectedEquipment.quantity} adet</Text>
+                </View>
+              )}
               {selectedEquipment?.location && (
                 <View style={styles.modalInfo}>
                   <Text style={styles.modalLabel}>Konum:</Text>
@@ -246,9 +301,12 @@ export const EquipmentScreen: React.FC = () => {
                 </View>
               )}
 
+              {editable ? <>
               <Text style={styles.modalSectionTitle}>Durum Güncelle</Text>
+              {selectedEquipment?.status === 'IN_USE' && <Text style={styles.modalValue}>Projeye atama ve iade işlemlerini yönetim panelindeki envanter ekranından yapın.</Text>}
+              {selectedEquipment?.status === 'MAINTENANCE' && <Text style={styles.modalValue}>Ekipmanı müsait yapmak için yönetim panelinden bakım kaydını tamamlayın.</Text>}
               <View style={styles.statusButtons}>
-                {selectedEquipment?.status !== 'AVAILABLE' && (
+                {(selectedEquipment?.status === 'RETIRED' || selectedEquipment?.status === 'MISSING') && (
                   <PrimaryButton
                     label="Müsait"
                     onPress={() => selectedEquipment && handleStatusUpdate(selectedEquipment._id, 'AVAILABLE')}
@@ -256,15 +314,7 @@ export const EquipmentScreen: React.FC = () => {
                     disabled={updating}
                   />
                 )}
-                {selectedEquipment?.status !== 'IN_USE' && (
-                  <PrimaryButton
-                    label="Kullanımda"
-                    onPress={() => selectedEquipment && handleStatusUpdate(selectedEquipment._id, 'IN_USE')}
-                    style={[styles.statusButton, { backgroundColor: '#0066CC' }]}
-                    disabled={updating}
-                  />
-                )}
-                {selectedEquipment?.status !== 'MAINTENANCE' && (
+                {selectedEquipment?.status === 'AVAILABLE' && selectedEquipment.quantity > 0 && (
                   <PrimaryButton
                     label="Bakımda"
                     onPress={() => selectedEquipment && handleStatusUpdate(selectedEquipment._id, 'MAINTENANCE')}
@@ -272,20 +322,22 @@ export const EquipmentScreen: React.FC = () => {
                     disabled={updating}
                   />
                 )}
-                {selectedEquipment?.status !== 'DAMAGED' && (
+                {selectedEquipment?.status === 'AVAILABLE' && selectedEquipment.quantity > 0 && (
                   <PrimaryButton
-                    label="Arızalı"
-                    onPress={() => selectedEquipment && handleStatusUpdate(selectedEquipment._id, 'DAMAGED')}
+                    label="Kullanım dışı"
+                    onPress={() => selectedEquipment && handleStatusUpdate(selectedEquipment._id, 'RETIRED')}
                     style={[styles.statusButton, { backgroundColor: '#FF6B6B' }]}
                     disabled={updating}
                   />
                 )}
               </View>
+              </> : <Text style={styles.modalValue}>Bu kaydı yalnızca görüntüleyebilirsiniz.</Text>}
               {updating && <ActivityIndicator color="#00C49F" style={{ marginTop: 12 }} />}
             </ScrollView>
             <PrimaryButton
               label="Kapat"
-              onPress={() => setModalVisible(false)}
+              onPress={closeDetails}
+              disabled={updating}
               style={{ marginTop: 16, backgroundColor: '#1B2A44' }}
             />
           </View>

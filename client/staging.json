@@ -1,4 +1,4 @@
 {
   "frontend": "https://sk-pro-fullstack-website-git-develop-sk-pros-projects.vercel.app",
-  "backend": null
+  "backend": "https://sk-pro-staging-api.onrender.com"
 }

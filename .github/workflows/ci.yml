@@ -185,8 +185,9 @@ jobs:
           install: false
           # Servers are already started above
           wait-on: 'http://127.0.0.1:3000'
-          spec: cypress/e2e/smoke-tests.cy.ts,cypress/e2e/admin-core-flows.cy.ts,cypress/e2e/repair-regression.cy.ts
+          spec: cypress/e2e/smoke-tests.cy.ts,cypress/e2e/admin-core-flows.cy.ts,cypress/e2e/repair-regression.cy.ts,cypress/e2e/project-lifecycle.cy.ts,cypress/e2e/inventory-lifecycle.cy.ts
         env:
+          TZ: Europe/Istanbul
           CYPRESS_baseUrl: http://127.0.0.1:3000
           CYPRESS_SKIP_TEST_USER_SEED: '1'
           CYPRESS_NEXT_PUBLIC_API_URL: http://127.0.0.1:5001/api

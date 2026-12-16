@@ -1,5 +1,7 @@
 'use client';
 
+import { projectDates } from '@/utils/projectDates';
+import { dateInputValue } from '@/utils/dateRange';
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -88,8 +90,8 @@ export default function AddProject() {
     contactPerson: '',
     contactEmail: '',
     contactPhone: '',
-    startDate: new Date().toISOString().split('T')[0],
-    endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0], // 1 hafta sonrası
+    startDate: dateInputValue(new Date()),
+    endDate: dateInputValue(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)), // 1 hafta sonrası
     location: '',
     status: 'Onay Bekleyen',
     budget: '',
@@ -262,6 +264,7 @@ export default function AddProject() {
     // if (!formData.contactPerson.trim()) newErrors.contactPerson = 'İletişim kişisi zorunludur';
     // if (!formData.location.trim()) newErrors.location = 'Lokasyon zorunludur';
 
+    if (!formData.startDate) newErrors.startDate = 'Başlangıç tarihi zorunludur';
     // Tarihleri kontrol et
     const startDate = new Date(formData.startDate);
     const endDate = new Date(formData.endDate);
@@ -288,16 +291,11 @@ export default function AddProject() {
     try {
       const { createProject } = await loadProjectService();
       // API'ye gönderilecek veri - Backend formatına uygun
-      // Tarihleri ISO8601 formatına çevir (YYYY-MM-DD -> YYYY-MM-DDTHH:mm:ss.sssZ)
-      const startDateISO = formData.startDate ? new Date(formData.startDate + 'T00:00:00.000Z').toISOString() : undefined;
-      const endDateISO = formData.endDate ? new Date(formData.endDate + 'T23:59:59.999Z').toISOString() : undefined;
-
       const projectData = {
         name: formData.name.trim(),
         description: formData.description.trim() || undefined, // Boşsa undefined gönder (validation optional)
         client: formData.customer, // Backend'de client olarak geçiyor
-        startDate: startDateISO,
-        endDate: endDateISO || undefined,
+        ...projectDates(formData.startDate, formData.endDate),
         location: formData.location.trim() || undefined,
         status: (
           formData.status === 'Onay Bekleyen' ? 'PENDING_APPROVAL' :
@@ -572,16 +570,18 @@ export default function AddProject() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label htmlFor="startDate" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Başlangıç Tarihi
+                  Başlangıç Tarihi *
                 </label>
                 <input
                   type="date"
                   id="startDate"
+                  required
                   name="startDate"
                   value={formData.startDate}
                   onChange={handleChange}
                   className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm text-gray-700 dark:text-gray-200 dark:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-500 focus:border-blue-500 dark:focus:border-blue-500 sm:text-sm"
                 />
+                {errors.startDate && <p className="mt-1 text-sm text-red-600">{errors.startDate}</p>}
               </div>
               <div>
                 <label htmlFor="endDate" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">

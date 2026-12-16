@@ -85,8 +85,8 @@ export const useProjects = (params?: UseProjectsParams) => {
             customer: clientData ? {
                 id: clientData._id || clientData.id || '',
                 _id: clientData._id,
-                name: clientData.name || '',
-                companyName: clientData.companyName || clientData.name || '',
+                name: clientData.contactPerson || clientData.name || '',
+                companyName: clientData.company || clientData.companyName || clientData.name || '',
                 email: clientData.email || '',
                 phone: clientData.phone || '',
                 address: clientData.address,

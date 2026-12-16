@@ -1,5 +1,6 @@
 'use client';
 
+import { moveProject, projectDate } from '@/utils/projectDates';
 import React, { useMemo, useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { toast } from 'react-toastify';
@@ -277,9 +278,8 @@ export default function Calendar() {
       projects
         .filter(project => {
           if (!project.startDate) return false;
-          const startDate = new Date(project.startDate);
-          const endDate = project.endDate ? new Date(project.endDate) : startDate;
-          startDate.setHours(0, 0, 0, 0);
+          const startDate = projectDate(project.startDate);
+          const endDate = project.endDate ? projectDate(project.endDate) : startDate;
           return date >= startDate && date <= endDate;
         })
         .forEach(project => {
@@ -344,17 +344,14 @@ export default function Calendar() {
       newStart.setHours(0, 0, 0, 0);
 
       if (payload.type === 'project') {
-        const oldStart = new Date(payload.startDate);
-        const oldEnd = new Date(payload.endDate || payload.startDate);
-        const durationMs = oldEnd.getTime() - oldStart.getTime();
-        const newEnd = new Date(newStart.getTime() + Math.max(0, durationMs));
+        const dates = moveProject(payload.startDate, payload.endDate, newStart);
 
         // Optimistic update
         const prev = projects;
         setProjects((curr) =>
           curr.map((p) =>
             p.id === payload!.id
-              ? { ...p, startDate: toISODateOnly(newStart), endDate: toISODateOnly(newEnd) }
+              ? { ...p, ...dates }
               : p
           )
         );
@@ -362,10 +359,7 @@ export default function Calendar() {
         toast.info('Proje tarihi güncelleniyor...');
         try {
           const { updateProject } = await loadProjectService();
-          await updateProject(payload.id, {
-            startDate: toISODateOnly(newStart),
-            endDate: toISODateOnly(newEnd),
-          } as any);
+          await updateProject(payload.id, dates);
           toast.success('Proje tarihi güncellendi');
         } catch (err: any) {
           logger.error('Project date update error:', err);

@@ -31,6 +31,8 @@ describe('Gerçek proje kaydı', () => {
     cy.get('#customerName').type(company);
     cy.contains('[data-testid="customer-option"]', company).click();
     cy.get('#location').type('İzmir');
+    cy.get('#startDate').clear().type('2027-12-16');
+    cy.get('#endDate').clear().type('2027-12-23');
     cy.get('#budget').type('12500');
     cy.get('#notes').type('İlk kayıt');
     cy.get('[data-testid="project-submit"]').click();
@@ -42,7 +44,8 @@ describe('Gerçek proje kaydı', () => {
         name: title, contactPerson: 'Ece Test', budget: 12500, notes: 'İlk kayıt',
       });
       cy.visit('/admin/projects/');
-      cy.contains('tr', title).contains('Düzenle').click();
+      cy.contains('tr', title).should('contain', '23.12.2027').and('contain', 'Ece Test').contains('Düzenle').click();
+      cy.get('#endDate').should('have.value', '2027-12-23');
       cy.get('#budget').should('have.value', '12500').clear().type('15800');
       cy.get('#notes').should('have.value', 'İlk kayıt').clear().type('Yeni not');
       cy.get('form button[type=submit]').click();

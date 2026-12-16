@@ -1,5 +1,6 @@
 'use client';
 
+import { projectDate, projectDay } from '@/utils/projectDates';
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
@@ -100,7 +101,7 @@ export default function ProjectsPage() {
 
   const formatDate = (dateString: string) => {
     const options: Intl.DateTimeFormatOptions = { day: '2-digit', month: '2-digit', year: 'numeric' };
-    return new Date(dateString).toLocaleDateString('tr-TR', options);
+    return projectDate(dateString).toLocaleDateString('tr-TR', options);
   };
 
   const handleDeleteClick = (project: ProjectDisplay) => {
@@ -166,7 +167,9 @@ export default function ProjectsPage() {
       cell: info => (
         <div>
           <div className="text-sm font-medium text-gray-900 dark:text-white truncate">{info.getValue()}</div>
-          <div className="text-sm text-gray-600 dark:text-gray-400 truncate">{info.row.original.customer.name}</div>
+          {info.row.original.customer.name !== info.getValue() && (
+            <div className="text-sm text-gray-600 dark:text-gray-400 truncate">{info.row.original.customer.name}</div>
+          )}
         </div>
       )
     }),
@@ -176,7 +179,7 @@ export default function ProjectsPage() {
       cell: info => (
         <div>
           <div className="text-sm text-gray-900 dark:text-white">{formatDate(info.getValue())}</div>
-          {info.getValue() !== info.row.original.endDate && (
+          {info.row.original.endDate && projectDay(info.getValue()) !== projectDay(info.row.original.endDate) && (
             <div className="text-sm text-gray-600 dark:text-gray-400">{formatDate(info.row.original.endDate)}</div>
           )}
         </div>

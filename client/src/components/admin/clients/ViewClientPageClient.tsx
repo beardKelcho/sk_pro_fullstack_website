@@ -1,4 +1,5 @@
 'use client';
+import { projectDate } from '@/utils/projectDates';
 import { Suspense } from 'react';
 
 import logger from '@/utils/logger';
@@ -111,7 +112,7 @@ function ViewClientContent() {
   }, [clientId]);
 
   // Tarihi formatlama
-  const formatDate = (dateString: string) => {
+  const formatDate = (dateString: string | Date) => {
     const options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long', year: 'numeric' };
     return new Date(dateString).toLocaleDateString('tr-TR', options);
   };
@@ -411,7 +412,7 @@ function ViewClientContent() {
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap">
                             <div className="text-sm text-gray-600 dark:text-gray-300">
-                              {formatDate(project.startDate)} - {formatDate(project.endDate)}
+                              {formatDate(projectDate(project.startDate))}{project.endDate && ' - ' + formatDate(projectDate(project.endDate))}
                             </div>
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-300">

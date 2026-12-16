@@ -178,7 +178,7 @@ class ProjectService {
         const [projects, total] = await Promise.all([
             Project.find(filters)
                 .select('-__v')
-                .populate('client', 'name company email phone')
+                .populate('client', 'name company contactPerson email phone')
                 // .populate('team') and .populate('equipment') removed to optimize list view payload
                 .sort(sortOptions)
                 .skip(skip)
@@ -215,7 +215,7 @@ class ProjectService {
 
         const project = await Project.findById(id).session(session || null)
             .select('-__v')
-            .populate('client', 'name company email phone')
+            .populate('client', 'name company contactPerson email phone')
             .populate('team', 'name email role phone')
             .populate('equipment', 'name brand model type serialNumber status quantity')
             .lean();

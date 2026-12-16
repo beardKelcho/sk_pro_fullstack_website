@@ -15,6 +15,7 @@ export interface Client {
   name: string;
   contactPerson?: string;
   companyName?: string;
+  company?: string;
   email: string;
   phone: string;
   address?: string;

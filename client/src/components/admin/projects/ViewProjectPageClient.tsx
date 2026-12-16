@@ -1,4 +1,5 @@
 'use client';
+import { projectDate, projectDays } from '@/utils/projectDates';
 import { Suspense } from 'react';
 
 import React, { useState, useEffect } from 'react';
@@ -121,7 +122,8 @@ const formatCurrency = (amount: number): string => {
 
 // Tarih formatı için yardımcı fonksiyon
 const formatDate = (dateString: string): string => {
-  return new Date(dateString).toLocaleDateString('tr-TR', {
+  if (!dateString) return '—';
+  return projectDate(dateString).toLocaleDateString('tr-TR', {
     day: 'numeric',
     month: 'long',
     year: 'numeric'
@@ -130,8 +132,9 @@ const formatDate = (dateString: string): string => {
 
 // Proje ilerleme yüzdesini hesaplama fonksiyonu
 const calculateProgress = (startDate: string, endDate: string): number => {
-  const start = new Date(startDate).getTime();
-  const end = new Date(endDate).getTime();
+  if (!startDate || !endDate) return 0;
+  const start = projectDate(startDate).getTime();
+  const end = projectDate(endDate).setHours(23, 59, 59, 999);
   const now = new Date().getTime();
 
   // Proje henüz başlamadıysa
@@ -195,8 +198,8 @@ function ViewProjectContent() {
           description: projectData.description || '',
           customer: typeof projectData.client === 'object' && projectData.client ? {
             id: (projectData.client as any)._id || (projectData.client as any).id || '',
-            name: (projectData.client as any).name || '',
-            companyName: (projectData.client as any).companyName || (projectData.client as any).name || '',
+            name: (projectData.client as any).contactPerson || (projectData.client as any).name || '',
+            companyName: (projectData.client as any).company || (projectData.client as any).companyName || (projectData.client as any).name || '',
             email: (projectData.client as any).email || '',
             phone: (projectData.client as any).phone || ''
           } : { id: '', name: '', companyName: '', email: '', phone: '' },
@@ -485,7 +488,7 @@ function ViewProjectContent() {
                   <div className="bg-white dark:bg-gray-800 p-4 rounded-lg border border-gray-200 dark:border-gray-700">
                     <p className="text-sm font-medium text-gray-500 dark:text-gray-400">Proje Süresi</p>
                     <p className="mt-2 text-3xl font-semibold text-gray-900 dark:text-white">
-                      {Math.ceil((new Date(project.endDate).getTime() - new Date(project.startDate).getTime()) / (1000 * 60 * 60 * 24) + 1)} gün
+                      {projectDays(project.startDate, project.endDate)} gün
                     </p>
                   </div>
                   {canViewBudget && (

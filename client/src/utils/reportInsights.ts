@@ -1,3 +1,4 @@
+import { projectDate } from '@/utils/projectDates';
 import type { InventoryItem } from '@/services/inventoryService';
 import type { Project } from '@/services/projectService';
 
@@ -75,8 +76,8 @@ export const filterProjectsByScope = (
   const dayEnd = getDayEnd(referenceDate);
 
   return projects.filter((project) => {
-    const startDate = project.startDate ? new Date(project.startDate) : null;
-    const endDate = project.endDate ? new Date(project.endDate) : null;
+    const startDate = project.startDate ? projectDate(project.startDate) : null;
+    const endDate = project.endDate ? projectDate(project.endDate) : null;
 
     if (scope === 'upcoming') {
       return Boolean(startDate && startDate > dayEnd);

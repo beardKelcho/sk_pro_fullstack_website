@@ -1,4 +1,5 @@
 'use client';
+import { projectDates, projectDay } from '@/utils/projectDates';
 import { Suspense } from 'react';
 
 import React, { useState, useEffect } from 'react';
@@ -53,15 +54,6 @@ const statusNames: Record<ProjectStatus, string> = {
   'COMPLETED': 'Tamamlandı',
   'CANCELLED': 'İptal Edildi'
 };
-
-const toDateInputValue = (value?: string) => {
-  if (!value) return '';
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toISOString().slice(0, 10); // yyyy-MM-dd
-};
-
-const toIsoUtcMidnight = (dateInput: string) => `${dateInput}T00:00:00.000Z`;
 
 const getRoleLabel = (role: string) => {
   const roleMap: Record<string, string> = {
@@ -164,8 +156,8 @@ function EditProjectContent() {
           name: project.name,
           description: project.description || '',
           customer: clientId,
-          startDate: toDateInputValue(project.startDate),
-          endDate: toDateInputValue(project.endDate || ''),
+          startDate: projectDay(project.startDate),
+          endDate: projectDay(project.endDate || ''),
           location: project.location || '',
           status: status as ProjectStatus,
           budget: project.budget || 0,
@@ -278,8 +270,7 @@ function EditProjectContent() {
         name: formData.name,
         description: formData.description,
         client: formData.customer, // Backend'de client olarak geçiyor
-        startDate: toIsoUtcMidnight(formData.startDate),
-        endDate: formData.endDate ? toIsoUtcMidnight(formData.endDate) : undefined,
+        ...projectDates(formData.startDate, formData.endDate),
         location: formData.location,
         status: formData.status,
         team: formData.team || [],

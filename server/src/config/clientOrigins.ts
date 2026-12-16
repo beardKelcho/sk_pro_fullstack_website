@@ -38,6 +38,9 @@ export const buildClientUrl = (pathname: string, context = 'İstemci URL üretim
 };
 
 export const getAllowedClientOrigins = (extraOrigins: Array<string | undefined> = []): string[] => {
+  if (process.env.APP_ENV === 'staging') {
+    return [requirePrimaryClientOrigin('Staging'), 'capacitor://localhost', 'https://localhost'];
+  }
   const origins = [
     getPrimaryClientOrigin(),
     ...(process.env.CORS_ORIGIN || '').split(',').map(normalizeOrigin),

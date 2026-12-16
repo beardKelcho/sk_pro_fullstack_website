@@ -1,56 +1,19 @@
-#!/bin/bash
-
-# SK Production - Staging Deployment Script
-# Bu script, develop branch'ini staging'e deploy eder
-
-set -e
-
-echo "🚀 Staging Deployment Başlatılıyor..."
-
-# develop branch'inde olduğumuzdan emin ol
-CURRENT_BRANCH=$(git branch --show-current)
-if [ "$CURRENT_BRANCH" != "develop" ]; then
-    echo "⚠️  Uyarı: develop branch'inde değilsiniz (Mevcut: $CURRENT_BRANCH)"
-    read -p "Devam etmek istiyor musunuz? (y/n) " -n 1 -r
-    echo
-    if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-        exit 1
-    fi
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+if [[ "$(git branch --show-current)" != develop || -n "$(git status --porcelain)" ]]; then
+  echo "Yalnızca temiz bir develop dalından gönderim yapılabilir." >&2
+  exit 1
 fi
-
-# Son değişiklikleri çek
-echo "📥 Son değişiklikler çekiliyor..."
-git pull origin develop
-
-# Test'leri çalıştır
-echo "🧪 Test'ler çalıştırılıyor..."
-npm run test:all || {
-    echo "❌ Test'ler başarısız! Deployment iptal edildi."
-    exit 1
+git fetch origin develop
+git merge-base --is-ancestor FETCH_HEAD HEAD || {
+  echo "Uzak develop dalını önce yerel değişikliklerle birleştirin." >&2
+  exit 1
 }
-
-# Build kontrolü
-echo "🔨 Build kontrolü yapılıyor..."
-npm run build || {
-    echo "❌ Build başarısız! Deployment iptal edildi."
-    exit 1
-}
-
-# Commit ve push
-echo "📤 develop branch'ine push ediliyor..."
-git push origin develop
-
-echo ""
-echo "✅ Staging deployment tetiklendi!"
-if [ -n "$STAGING_FRONTEND_URL" ]; then
-    echo "🔗 Frontend: $STAGING_FRONTEND_URL"
-else
-    echo "🔗 Frontend: hosting platform uzerinde tanimli staging URL"
-fi
-if [ -n "$STAGING_BACKEND_URL" ]; then
-    echo "🔗 Backend: $STAGING_BACKEND_URL"
-else
-    echo "🔗 Backend: hosting platform uzerinde tanimli staging API URL"
-fi
-echo ""
-echo "⏳ Deployment tamamlanması 2-5 dakika sürebilir..."
+node --test scripts/staging.test.cjs
+npm run type-check
+npm run test:frontend:ci
+npm run test:backend:ci
+SKPRO_BUILD=staging npm run build
+git push origin refs/heads/develop:refs/heads/develop
+echo "develop güncel. Yayın durumunu GitHub Actions üzerinden kontrol edin."

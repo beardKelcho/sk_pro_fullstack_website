@@ -58,7 +58,7 @@ export const metadata: Metadata = {
     images: ['/images/sk-logo.png'],
     creator: '@skproduction',
   },
-  robots: {
+  robots: process.env.NEXT_PUBLIC_STAGING ? { index: false, follow: false } : {
     index: true,
     follow: true,
     googleBot: {
@@ -82,6 +82,18 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
+  if (process.env.NEXT_PUBLIC_STAGING === 'setup') {
+    return (
+      <html lang="tr">
+        <body className="min-h-screen grid place-items-center bg-black text-white">
+          <main className="max-w-md p-8">
+            <h1 className="text-2xl font-semibold">SK Production · Test ortamı</h1>
+            <p className="mt-4">Test veritabanı bağlantısı hazırlanıyor. Bu sayfadan canlı verilere erişilemez.</p>
+          </main>
+        </body>
+      </html>
+    );
+  }
   return (
     <html lang="tr" suppressHydrationWarning dir="ltr" className="dark">
       <head>
@@ -117,7 +129,7 @@ export default function RootLayout({
             {children}
             <GlobalClientShell analyticsId={process.env.NEXT_PUBLIC_GA_ID} />
           </div>
-          <Analytics />
+          {!process.env.NEXT_PUBLIC_STAGING && <Analytics />}
         </LocalizedErrorBoundary>
       </body>
     </html>

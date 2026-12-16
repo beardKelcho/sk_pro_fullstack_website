@@ -1,5 +1,8 @@
 const path = require('path');
 const packageJson = require('./package.json');
+const staging = process.env.VERCEL_GIT_COMMIT_REF === 'develop' || process.env.SKPRO_BUILD === 'staging';
+const stagingEnv = staging ? require('./staging.cjs')(require('./staging.json')) : {};
+Object.assign(process.env, stagingEnv);
 
 const nextVersion = packageJson.dependencies?.next || '0.0.0';
 const nextMajorVersion = Number.parseInt(
@@ -10,6 +13,7 @@ const nextMajorVersion = Number.parseInt(
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   env: {
+    ...stagingEnv,
     NEXT_PUBLIC_APP_VERSION: require("./package.json").version,
   },
   outputFileTracingRoot: path.resolve(__dirname),

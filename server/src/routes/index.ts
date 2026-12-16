@@ -133,6 +133,10 @@ router.get('/readyz', async (_req, res) => {
     return res.status(200).json({
       status: 'ready',
       database: 'connected',
+      ...(process.env.APP_ENV === 'staging' && {
+        environment: 'staging',
+        commit: process.env.RENDER_GIT_COMMIT,
+      }),
       redis: redisEnabled ? 'ready' : 'disabled',
     });
   }

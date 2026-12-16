@@ -29,12 +29,14 @@ import { getAllowedClientOrigins, getPrimaryClientOrigin } from './config/client
 import { getStorageType } from './config/storage';
 import { authenticate, requirePermission } from './middleware/auth.middleware';
 import { Permission } from './config/permissions';
+import { bootstrapStagingAdmin, configureStaging, isStaging, serveSetupOnly } from './config/staging';
 
 import { setupExpressErrorHandler } from '@sentry/node';
 import { initSentry } from './config/sentry';
 
 // Environment değişkenlerini yapılandır
 dotenv.config();
+const configured = configureStaging(process.env);
 
 // Sentry'i başlat
 initSentry();
@@ -58,12 +60,12 @@ app.set('trust proxy', 1);
 const corsAllowedOrigins = getAllowedClientOrigins();
 
 // Vercel preview/deployment URL pattern (her deploy farklı hash üretir)
-const VERCEL_ORIGIN_REGEX = /^https:\/\/sk-pro-fullstack-website[a-z0-9-]*\.vercel\.app$/;
+const previewOrigins = isStaging() ? [] : [/^https:\/\/sk-pro-fullstack-website[a-z0-9-]*\.vercel\.app$/];
 
 const corsOptions: cors.CorsOptions = {
   origin: (origin, callback) => {
     if (!origin) return callback(null, true);
-    if (corsAllowedOrigins.includes(origin) || VERCEL_ORIGIN_REGEX.test(origin)) {
+    if (corsAllowedOrigins.includes(origin) || previewOrigins.some(pattern => pattern.test(origin))) {
       return callback(null, true);
     }
     logger.warn(`CORS: İzinsiz origin engellendi: ${origin}`);
@@ -76,6 +78,7 @@ const corsOptions: cors.CorsOptions = {
 };
 
 app.use(cors(corsOptions));
+if (!configured) serveSetupOnly(app);
 
 // Enable Pre-Flight for all routes
 app.options('*', cors(corsOptions));
@@ -136,7 +139,7 @@ app.use(requestIdMiddleware);
 // NoSQL injection'e karşı request temizliği
 app.use(mongoSanitize);
 // CSRF mitigasyonu: state-changing isteklerde origin allowlist kontrolü
-app.use(csrfOriginCheck(corsAllowedOrigins, [VERCEL_ORIGIN_REGEX]));
+app.use(csrfOriginCheck(corsAllowedOrigins, previewOrigins));
 
 // API versioning (header/accept tabanlı; default v1)
 app.use('/api', apiVersioning);
@@ -188,6 +191,10 @@ if (!fs.existsSync(logsDir)) {
 // MongoDB bağlantısı ve Sunucu başlatma
 const startServer = async () => {
   try {
+    if (!configured) {
+      httpServer.listen(PORT, () => logger.warn('Staging awaits STAGING_MONGO_URI'));
+      return;
+    }
     // WebSocket server'ı başlat
     if (process.env.ENABLE_WEBSOCKET === 'true') {
       initWebSocket(httpServer);
@@ -231,7 +238,8 @@ const startServer = async () => {
         logger.info('🔍 Slow query detection enabled (threshold: 1000ms)');
       }
       // MongoDB bağlandıktan sonra zamanlanmış görevleri başlat
-      startScheduledTasks();
+      if (isStaging()) await bootstrapStagingAdmin();
+      else startScheduledTasks();
     }).catch((dbError) => {
       logger.error('MongoDB bağlantısı başarısız:', dbError);
       logger.warn('⚠️  API endpoint\'leri çalışmayabilir. MongoDB bağlantısını kontrol edin.');

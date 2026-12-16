@@ -1,0 +1,35 @@
+# Separate Blueprint. Never apply the production render.yaml to this service.
+services:
+  - type: web
+    name: sk-pro-staging-api
+    runtime: node
+    plan: free
+    region: frankfurt
+    repo: https://github.com/beardKelcho/sk_pro_fullstack_website
+    branch: develop
+    autoDeployTrigger: commit
+    buildCommand: cd server && npm ci --include=dev --legacy-peer-deps && npm run build
+    startCommand: cd server && npm start
+    # Liveness permits initial setup. GitHub separately checks /api/readyz and the commit.
+    healthCheckPath: /api/livez
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: APP_ENV
+        value: staging
+      - key: FRONTEND_URL
+        value: https://sk-pro-fullstack-website-git-develop-sk-pros-projects.vercel.app
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: STAGING_INITIAL_PASSWORD
+        generateValue: true
+      - key: REDIS_ENABLED
+        value: "false"
+      - key: STORAGE_TYPE
+        value: local
+      # Set STAGING_MONGO_URI in the service's Environment after reserving its URL.
+      # Without that variable, only liveness and a 503 readiness response are served.

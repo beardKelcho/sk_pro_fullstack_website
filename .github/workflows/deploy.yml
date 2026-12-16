@@ -13,6 +13,9 @@ env:
 jobs:
   predeploy-checks:
     name: Build, Lint and Test
+    outputs:
+      backend: ${{ steps.staging.outputs.backend }}
+      frontend: ${{ steps.staging.outputs.frontend }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -37,6 +40,8 @@ jobs:
         run: npm run build
 
       - name: Build Client
+        env:
+          SKPRO_BUILD: ${{ github.ref == 'refs/heads/develop' && 'staging' || '' }}
         working-directory: ./client
         run: npm run build
 
@@ -51,36 +56,43 @@ jobs:
       - name: Test Client
         working-directory: ./client
         run: npm run test:ci:stable
-  # ============================================
-  # STAGING DEPLOYMENT
-  # ============================================
+
+      - name: Check staging configuration
+        if: github.ref == 'refs/heads/develop'
+        id: staging
+        run: |
+          node --test scripts/staging.test.cjs
+          node -e 'const config = require("./client/staging.json"); console.log("backend=" + (config.backend || "")); console.log("frontend=" + config.frontend)' >> "$GITHUB_OUTPUT"
+          if [ "$(node -p 'require("./client/staging.json").backend')" = null ]; then
+            echo "::warning::Staging is not connected. Verification skipped."
+            echo "Staging bağlantısı bekleniyor. Yayın doğrulanmadı." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  # Render and Vercel subscribe to develop directly. Do not send duplicate deploy hooks.
   deploy-staging:
     needs: [predeploy-checks]
-    if: ${{ github.ref == 'refs/heads/develop' }}
-    name: Deploy to Staging
+    if: github.ref == 'refs/heads/develop' && needs.predeploy-checks.outputs.backend != ''
+    name: Verify staging deployment
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: verify-develop-staging
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      deployments: read
+    environment:
+      name: staging
+      url: ${{ needs.predeploy-checks.outputs.frontend }}
     steps:
       - uses: actions/checkout@v4
-      
-      # Just trigger the hooks, no need to rebuild/retest if CI passed
-      - name: Trigger Render deploy hook (staging)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.x'
+      - name: Verify Vercel preview, Render commit, database and CORS
         env:
-          DEPLOY_HOOK: ${{ secrets['RENDER_STAGING_DEPLOY_HOOK_URL'] }} # actionlint-disable-line
-        run: |
-          if [ -n "$DEPLOY_HOOK" ]; then
-            curl -X POST "$DEPLOY_HOOK"
-          fi
-
-      - name: Trigger Vercel deploy hook (staging)
-        env:
-          DEPLOY_HOOK: ${{ secrets['VERCEL_STAGING_DEPLOY_HOOK_URL'] }} # actionlint-disable-line
-        run: |
-          if [ -n "$DEPLOY_HOOK" ]; then
-            curl -X POST "$DEPLOY_HOOK"
-          fi
-
-      - name: Notification
-        run: echo "🚀 Staging deployment triggered"
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/verify-staging.cjs
 
   # ============================================
   # PRODUCTION DEPLOYMENT

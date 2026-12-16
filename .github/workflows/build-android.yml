@@ -12,6 +12,7 @@ env:
 jobs:
   build:
     name: Build Next.js & Capacitor APK
+    if: github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
 
     steps:
@@ -57,11 +58,8 @@ jobs:
       - name: Build Next.js Application
         working-directory: ./client
         env:
-          NEXT_PUBLIC_APP_URL: https://skpro.com.tr
-          NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL }}
-          NEXT_PUBLIC_SITE_URL: ${{ secrets.NEXT_PUBLIC_SITE_URL }}
+          SKPRO_BUILD: staging
         run: npm run build
-
 
       - name: Sync Capacitor Android
         working-directory: ./client
@@ -71,11 +69,21 @@ jobs:
         working-directory: ./client/android
         run: ./gradlew assembleDebug --no-daemon
 
-      - name: Rename APK for Production
+      - name: Rename debug APK
         working-directory: ./client/android/app/build/outputs/apk/debug
         run: mv app-debug.apk SK-Production.apk
 
+      - name: Check staging availability
+        id: staging
+        run: |
+          if [ "$(node -p 'require("./client/staging.json").backend')" = null ]; then
+            echo "::warning::APK compiled but not published while staging is disconnected."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Upload APK as Artifact
+        if: steps.staging.outputs.configured == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: SK-Production-Android-APK

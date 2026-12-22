@@ -33,7 +33,6 @@
   },
   "overrides": {
     "tar": "8.1.7",
-    "@xmldom/xmldom": "0.8.15",
     "postcss": "8.5.35",
     "uuid": "11.1.1",
     "metro@0.81.5": {
@@ -46,6 +45,12 @@
     },
     "test-exclude": {
       "glob": "file:compat/legacy-glob"
+    },
+    "simple-plist": {
+      "plist": "5.0.1"
+    },
+    "@expo/plist": {
+      "@xmldom/xmldom": "0.8.15"
     }
   },
   "devDependencies": {

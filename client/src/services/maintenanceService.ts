@@ -7,12 +7,14 @@ import { CacheStrategies } from '@/config/queryConfig';
 export interface Maintenance {
   _id?: string;
   id?: string;
-  equipment: string | { _id?: string; id?: string; name?: string; type?: string; model?: string };
+  equipment: string | { _id?: string; id?: string; name?: string; type?: string; model?: string; serialNumber?: string };
   type: 'ROUTINE' | 'REPAIR' | 'INSPECTION' | 'UPGRADE';
   priority?: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
   description: string;
   scheduledDate: string;
   completedDate?: string;
+  plannedEndDate?: string | null;
+  nextMaintenanceDate?: string | null;
   status: 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
   assignedTo: string | { _id?: string; id?: string; name?: string; email?: string; role?: string };
   cost?: number;

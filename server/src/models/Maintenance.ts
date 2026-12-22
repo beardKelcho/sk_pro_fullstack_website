@@ -6,6 +6,9 @@ export interface IMaintenance extends Document {
   priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
   description: string;
   scheduledDate: Date;
+  plannedEndDate?: Date | null;
+  nextMaintenanceDate?: Date | null;
+  parts?: string[];
   completedDate?: Date;
   status: 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
   assignedTo: mongoose.Types.ObjectId;
@@ -41,6 +44,9 @@ const MaintenanceSchema: Schema = new Schema(
       type: Date,
       required: [true, 'Planlanan tarih gereklidir'],
     },
+    plannedEndDate: Date,
+    nextMaintenanceDate: Date,
+    parts: [{ type: String, trim: true, required: true }],
     completedDate: {
       type: Date,
     },

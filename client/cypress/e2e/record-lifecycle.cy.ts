@@ -72,6 +72,10 @@ describe('Gerçek müşteri ve görev kayıtları', () => {
       const url = api + '/tasks/' + id;
       cleanup = url;
       cy.visit('/admin/tasks/');
+      cy.intercept('GET', '**/api/export?type=tasks&format=csv').as('taskDownload');
+      cy.contains('button', 'Dışa Aktar').click();
+      cy.wait('@taskDownload').its('response.statusCode').should('eq', 200);
+      cy.readFile('cypress/downloads/tasks-export.csv').should('contain', title);
       cy.contains('tr', title).contains('Düzenle').click();
       cy.get('#dueDate').should('have.value', due);
       cy.get('#title').clear().type(title + ' güncel');

@@ -7,6 +7,7 @@ import { toast } from 'react-toastify';
 import logger from '@/utils/logger';
 import PermissionButton from '@/components/common/PermissionButton';
 import PermissionLink from '@/components/common/PermissionLink';
+import { usePermission } from '@/hooks/usePermission';
 import { Permission } from '@/config/permissionCore';
 import ActiveFiltersBar from '@/components/admin/ActiveFiltersBar';
 
@@ -120,6 +121,7 @@ const mapFrontendStatusToBackend = (status: string): string | undefined => {
 };
 
 export default function TaskList() {
+  const canExport = usePermission(Permission.EXPORT_DATA);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [assigneeOptions, setAssigneeOptions] = useState<AssigneeOption[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -312,11 +314,11 @@ export default function TaskList() {
           <p className="mt-1 text-gray-600 dark:text-gray-300">Ekip görevlerini takip edin ve atayın</p>
         </div>
         <div className="flex gap-2">
-          <ExportButton
-            endpoint="/export/tasks"
+          {canExport && <ExportButton
+            endpoint="/export?type=tasks&format=csv"
             filename="tasks-export.csv"
             label="Dışa Aktar"
-          />
+          />}
           <PermissionLink
             permission={Permission.TASK_CREATE}
             href="/admin/tasks/add"

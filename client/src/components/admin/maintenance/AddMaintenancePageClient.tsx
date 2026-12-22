@@ -176,8 +176,8 @@ export default function AddMaintenance() {
       newErrors.endDate = 'Bitiş tarihi başlangıç tarihinden önce olamaz';
     }
 
-    if (formData.nextMaintenanceDate && new Date(formData.nextMaintenanceDate) < new Date()) {
-      newErrors.nextMaintenanceDate = 'Sonraki bakım tarihi bugünden sonra olmalıdır';
+    if (formData.nextMaintenanceDate && formData.nextMaintenanceDate < (formData.endDate || formData.startDate)) {
+      newErrors.nextMaintenanceDate = 'Sonraki bakım tarihi planlanan bakımdan önce olamaz';
     }
 
     setErrors(newErrors);
@@ -212,7 +212,8 @@ export default function AddMaintenance() {
         cost: formData.cost ? Number(formData.cost) : undefined,
         notes: (formData.notes ?? '').trim() || undefined,
         parts: formData.parts && formData.parts.length > 0 ? formData.parts : undefined,
-        completedDate: formData.endDate ? new Date(formData.endDate + 'T00:00:00.000Z').toISOString() : undefined
+        nextMaintenanceDate: formData.nextMaintenanceDate || undefined,
+        plannedEndDate: formData.endDate ? new Date(formData.endDate + 'T00:00:00.000Z').toISOString() : undefined
       };
 
       await createMaintenanceMutation.mutateAsync(maintenanceData);
@@ -377,7 +378,7 @@ export default function AddMaintenance() {
             {/* Bitiş Tarihi */}
             <div>
               <label htmlFor="endDate" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Bitiş Tarihi
+                Planlanan Bitiş Tarihi
               </label>
               <input
                 type="date"

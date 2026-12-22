@@ -128,11 +128,11 @@ export default function EditMaintenancePageClient() {
           description: data.description,
           assignedTo,
           startDate: data.scheduledDate ? data.scheduledDate.split('T')[0] : '',
-          endDate: data.completedDate ? data.completedDate.split('T')[0] : '',
+          endDate: data.plannedEndDate?.slice(0, 10) || '',
           notes: data.notes || '',
           cost: data.cost?.toString() || '',
-          parts: [],
-          nextMaintenanceDate: '',
+          parts: data.parts || [],
+          nextMaintenanceDate: data.nextMaintenanceDate?.slice(0, 10) || '',
           status
         });
       } catch (error) {
@@ -215,8 +215,8 @@ export default function EditMaintenancePageClient() {
       newErrors.endDate = 'Bitiş tarihi başlangıç tarihinden önce olamaz';
     }
     
-    if (formData.nextMaintenanceDate && new Date(formData.nextMaintenanceDate) < new Date()) {
-      newErrors.nextMaintenanceDate = 'Sonraki bakım tarihi bugünden sonra olmalıdır';
+    if (formData.nextMaintenanceDate && formData.nextMaintenanceDate < (formData.endDate || formData.startDate)) {
+      newErrors.nextMaintenanceDate = 'Sonraki bakım tarihi planlanan bakımdan önce olamaz';
     }
     
     setErrors(newErrors);
@@ -236,8 +236,7 @@ export default function EditMaintenancePageClient() {
     try {
       // Backend formatına uygun veri hazırla
       // Tarihleri ISO8601 formatına çevir (yyyy-MM-dd -> ISO string)
-      const scheduledDateISO = formData.startDate ? new Date(formData.startDate + 'T00:00:00').toISOString() : undefined;
-      const completedDateISO = formData.endDate ? new Date(formData.endDate + 'T00:00:00').toISOString() : undefined;
+      const scheduledDateISO = formData.startDate ? new Date(formData.startDate + 'T00:00:00.000Z').toISOString() : undefined;
       
       const maintenanceData = {
         equipment: formData.equipmentId,
@@ -247,12 +246,14 @@ export default function EditMaintenancePageClient() {
         priority: mapFrontendMaintenancePriorityToBackend(formData.priority),
         description: formData.description,
         scheduledDate: scheduledDateISO,
-        completedDate: completedDateISO,
+        plannedEndDate: formData.endDate || null,
+        nextMaintenanceDate: formData.nextMaintenanceDate || null,
+        parts: formData.parts || [],
         status: formData.status === 'Planlandı' ? 'SCHEDULED' :
                 formData.status === 'Devam Ediyor' ? 'IN_PROGRESS' :
                 formData.status === 'Tamamlandı' ? 'COMPLETED' : 'CANCELLED',
         assignedTo: formData.assignedTo,
-        cost: formData.cost ? Number(formData.cost) : undefined,
+        cost: formData.cost ? Number(formData.cost) : null,
         notes: formData.notes
       };
       await updateMaintenance(maintenanceId, maintenanceData as any);
@@ -343,6 +344,7 @@ export default function EditMaintenancePageClient() {
               <select
                 id="equipmentId"
                 name="equipmentId"
+                disabled
                 value={formData.equipmentId}
                 onChange={handleChange}
                 className={`bg-gray-50 dark:bg-gray-900/50 border ${errors.equipmentId ? 'border-red-500 dark:border-red-500' : 'border-gray-300 dark:border-gray-600'} text-gray-900 dark:text-white text-sm rounded-lg focus:ring-[#0066CC] dark:focus:ring-primary-light focus:border-[#0066CC] dark:focus:border-primary-light block w-full p-2.5`}
@@ -455,7 +457,7 @@ export default function EditMaintenancePageClient() {
             {/* Bitiş Tarihi */}
             <div>
               <label htmlFor="endDate" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Bitiş Tarihi
+                Planlanan Bitiş Tarihi
               </label>
               <input
                 type="date"
@@ -540,6 +542,7 @@ export default function EditMaintenancePageClient() {
                       {part}
                       <button
                         type="button"
+                        aria-label={part + " parçasını kaldır"}
                         onClick={() => handleRemovePart(part)}
                         className="ml-1.5 text-gray-500 dark:text-gray-400 hover:text-red-500 dark:hover:text-red-400"
                       >

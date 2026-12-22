@@ -24,16 +24,65 @@ describe('Bakım yaşam döngüsü', () => {
     cy.visit('/admin/maintenance/add');
     cy.get('#equipmentId').select(equipmentId); cy.get('#assignedTo').select(technician);
     cy.get('#startDate').clear().type('2026-12-15'); cy.get('#description').type('E2E bakım kontrolü');
+    cy.get('#endDate').type('2026-12-16');
+    cy.get('#nextMaintenanceDate').type('2028-01-10');
+    cy.get('input[placeholder="Parça adı ve detayı"]').type('Fan{enter}');
     cy.intercept('POST', '**/api/maintenance').as('create'); cy.get('button[type="submit"]').click();
     cy.wait('@create').then(r => { expect(r.response?.statusCode).to.eq(201); maintenanceId = r.response?.body.maintenance._id; });
-    cy.contains('E2E bakım kontrolü').should('be.visible');
-    cy.then(() => cy.visit(`/admin/maintenance/edit?id=${maintenanceId}`));
+    cy.contains('tr', 'E2E bakım kontrolü').should('be.visible');
+    cy.intercept('GET', '**/api/export?type=maintenance&format=csv').as('download');
+    cy.contains('button', 'Dışa Aktar').click();
+    cy.wait('@download').its('response.statusCode').should('eq', 200);
+    cy.readFile('cypress/downloads/maintenance-export.csv').should('contain', 'E2E bakım kontrolü');
+    cy.contains('tr', 'E2E bakım kontrolü').contains('Görüntüle').click();
+    cy.contains('h1', 'Bakım detayı').should('be.visible');
+    cy.reload();
+    cy.contains('dd', 'Fan').should('be.visible');
+    cy.contains('dd', '10.01.2028').should('be.visible');
+    cy.contains('a', 'Düzenle').click();
+    cy.get('#startDate').should('have.value', '2026-12-15');
+    cy.get('#endDate').should('have.value', '2026-12-16');
+    cy.get('#nextMaintenanceDate').should('have.value', '2028-01-10').clear();
+    cy.get('button[aria-label="Fan parçasını kaldır"]').click();
+    cy.get('input[placeholder="Parça adı ve detayı"]').type('Sigorta{enter}');
     cy.get('#status').select('Devam Ediyor'); cy.intercept('PUT', '**/api/maintenance/*').as('update'); cy.get('button[type="submit"]').click();
     cy.wait('@update').its('response.statusCode').should('eq', 200);
     cy.request(`${api}/inventory/items/${equipmentId}`).its('body.data.status').should('eq', 'MAINTENANCE');
     cy.then(() => cy.visit(`/admin/maintenance/edit?id=${maintenanceId}`));
+    cy.get('#startDate').should('have.value', '2026-12-15');
+    cy.get('#nextMaintenanceDate').should('have.value', '');
+    cy.get('button[aria-label="Sigorta parçasını kaldır"]').should('exist');
+    cy.get('button[aria-label="Fan parçasını kaldır"]').should('not.exist');
     cy.get('#status').select('Tamamlandı'); cy.get('button[type="submit"]').click(); cy.wait('@update').its('response.statusCode').should('eq', 200);
     cy.request(`${api}/inventory/items/${equipmentId}`).its('body.data.status').should('eq', 'AVAILABLE');
+    cy.contains('tr', 'E2E bakım kontrolü').contains('button', /^Sil$/).click();
+    cy.intercept('DELETE', '**/api/maintenance/*').as('deleteMaintenance');
+    cy.contains('h3', 'Bakım Kaydını Sil').parent().parent().contains('button', /^Sil$/).click();
+    cy.wait('@deleteMaintenance').its('response.statusCode').should('eq', 200);
+    cy.then(() => {
+      cy.request({ url: api + '/maintenance/' + maintenanceId, failOnStatusCode: false }).its('status').should('eq', 404);
+      maintenanceId = undefined;
+    });
+  });
+  it('geçersiz tarihleri reddeder ve tamamlanma tarihini tekrar kaydederken korur', () => {
+    const body = {
+      equipment: equipmentId, assignedTo: technician, type: 'REPAIR', description: 'Geçmiş bakım',
+      scheduledDate: '2026-01-12', plannedEndDate: '2026-01-13', status: 'COMPLETED',
+    };
+    cy.request({
+      method: 'POST', url: api + '/maintenance', failOnStatusCode: false,
+      body: { ...body, plannedEndDate: '2026-01-11' },
+    }).its('status').should('eq', 400);
+    cy.request('POST', api + '/maintenance', body).then(({ body: { maintenance } }) => {
+      maintenanceId = maintenance._id;
+      expect(maintenance.completedDate).to.be.a('string');
+      const url = api + '/maintenance/' + maintenanceId;
+      cy.request({
+        method: 'PUT', url, failOnStatusCode: false, body: { nextMaintenanceDate: '2026-01-10' },
+      }).its('status').should('eq', 400);
+      cy.request('PUT', url, { status: 'COMPLETED', notes: 'Kontrol edildi' })
+        .its('body.maintenance.completedDate').should('eq', maintenance.completedDate);
+    });
   });
   it('eksik form kaydedilmez', () => {
     cy.visit('/admin/maintenance/add'); cy.get('button[type="submit"]').click();

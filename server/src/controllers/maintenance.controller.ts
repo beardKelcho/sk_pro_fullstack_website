@@ -3,7 +3,15 @@ import { Equipment, Maintenance } from '../models';
 import mongoose from 'mongoose';
 import logger from '../utils/logger';
 import maintenanceService from '../services/maintenance.service';
-// Removed unused AppError
+import { AppError } from '../types/common';
+
+function maintenanceError(res: Response, error: unknown, message: string) {
+  if (error instanceof AppError) return res.status(error.statusCode).json({ success: false, message: error.message });
+  if (error instanceof mongoose.Error.ValidationError || error instanceof mongoose.Error.CastError) {
+    return res.status(400).json({ success: false, message: 'Bakım alanlarını kontrol edin.' });
+  }
+  return res.status(500).json({ success: false, message });
+}
 
 // Tüm bakımları listele
 export const getAllMaintenances = async (req: Request, res: Response) => {
@@ -145,7 +153,7 @@ export const createMaintenance = async (req: Request, res: Response) => {
   const session = await mongoose.startSession();
   session.startTransaction();
   try {
-    const { equipment, type, priority, description, scheduledDate, status, assignedTo, cost, notes } = req.body;
+    const { equipment, type, priority, description, scheduledDate, status, assignedTo, cost, notes, parts, plannedEndDate, nextMaintenanceDate } = req.body;
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
     const userId = req.user!._id;
 
@@ -197,6 +205,7 @@ export const createMaintenance = async (req: Request, res: Response) => {
       status,
       assignedTo,
       cost: parsedCost,
+      parts, plannedEndDate, nextMaintenanceDate,
       notes,
       userId: userId as unknown as string
     }, session);
@@ -215,10 +224,7 @@ export const createMaintenance = async (req: Request, res: Response) => {
   } catch (error) {
     await session.abortTransaction();
     logger.error('Bakım oluşturma hatası:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Bakım oluşturulurken bir hata oluştu',
-    });
+    maintenanceError(res, error, 'Bakım oluşturulurken bir hata oluştu');
   } finally {
     session.endSession();
   }
@@ -230,7 +236,7 @@ export const updateMaintenance = async (req: Request, res: Response) => {
   session.startTransaction();
   try {
     const { id } = req.params;
-    const { equipment, type, priority, description, scheduledDate, completedDate, status, assignedTo, cost, notes } = req.body;
+    const { equipment, type, priority, description, scheduledDate, completedDate, status, assignedTo, cost, notes, parts, plannedEndDate, nextMaintenanceDate } = req.body;
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
     const userId = req.user!._id;
 
@@ -243,7 +249,7 @@ export const updateMaintenance = async (req: Request, res: Response) => {
 
     // Call Service
     const updatedMaintenance = await maintenanceService.updateMaintenance(id, {
-      equipment, type, priority, description, scheduledDate, completedDate, status, assignedTo, cost, notes, userId: userId as unknown as string
+      equipment, type, priority, description, scheduledDate, completedDate, status, assignedTo, cost, notes, parts, plannedEndDate, nextMaintenanceDate, userId: userId as unknown as string
     }, session);
 
     if (!updatedMaintenance) {
@@ -264,13 +270,8 @@ export const updateMaintenance = async (req: Request, res: Response) => {
     });
   } catch (error: unknown) {
     await session.abortTransaction();
-    // Assuming AppError is defined elsewhere or handling as a generic error
-    // const appError = error instanceof AppError ? error : new AppError('Sunucu hatası');
     logger.error('Bakım güncelleme hatası:', error);
-    res.status(500).json({ // Using 500 directly as AppError is not defined in this context
-      success: false,
-      message: 'Bakım güncellenirken bir hata oluştu', // Using generic message
-    });
+    maintenanceError(res, error, 'Bakım güncellenirken bir hata oluştu');
   } finally {
     session.endSession();
   }

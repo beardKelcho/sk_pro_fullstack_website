@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
+import { usePermission } from '@/hooks/usePermission';
+import { Permission } from '@/config/permissionCore';
 import Link from 'next/link';
 import {
   deleteMaintenance,
@@ -50,6 +52,10 @@ const typeColors = {
 const PAGE_SIZE = 20;
 
 export default function MaintenanceList() {
+  const canCreate = usePermission(Permission.MAINTENANCE_CREATE);
+  const canUpdate = usePermission(Permission.MAINTENANCE_UPDATE);
+  const canDelete = usePermission(Permission.MAINTENANCE_DELETE);
+  const canExport = usePermission(Permission.EXPORT_DATA);
   const [maintenance, setMaintenance] = useState<Maintenance[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -228,19 +234,19 @@ export default function MaintenanceList() {
           <p className="mt-1 text-gray-600 dark:text-gray-300">Ekipman bakımlarını planlayın ve takip edin</p>
         </div>
         <div className="flex gap-2">
-          <ExportButton
-            endpoint="/export/maintenance"
+          {canExport && <ExportButton
+            endpoint="/export?type=maintenance&format=csv"
             filename="maintenance-export.csv"
             label="Dışa Aktar"
-          />
-          <Link href="/admin/maintenance/add">
+          />}
+          {canCreate && <Link href="/admin/maintenance/add">
             <button className="px-4 py-2 bg-[#0066CC] dark:bg-primary-light hover:bg-[#0055AA] dark:hover:bg-primary text-white rounded-md shadow-sm transition-colors flex items-center">
               <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path>
               </svg>
               Yeni Bakım Ekle
             </button>
-          </Link>
+          </Link>}
         </div>
       </div>
 
@@ -429,9 +435,9 @@ export default function MaintenanceList() {
                         <div className="text-sm text-gray-900 dark:text-white">
                           Başlangıç: {formatDate(item.scheduledDate || itemAny.startDate || '')}
                         </div>
-                        {(item.completedDate || itemAny.endDate) && (
+                        {(item.completedDate || item.plannedEndDate || itemAny.endDate) && (
                           <div className="text-sm text-gray-500 dark:text-gray-400">
-                            Bitiş: {formatDate(item.completedDate || itemAny.endDate || '')}
+                            Bitiş: {formatDate(item.completedDate || item.plannedEndDate || itemAny.endDate || '')}
                           </div>
                         )}
                       </td>
@@ -445,12 +451,12 @@ export default function MaintenanceList() {
                               Görüntüle
                             </button>
                           </Link>
-                          <Link href={`/admin/maintenance/edit?id=${item.id || item._id}`}>
+                          {canUpdate && <Link href={`/admin/maintenance/edit?id=${item.id || item._id}`}>
                             <button className="text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white">
                               Düzenle
                             </button>
-                          </Link>
-                          <button 
+                          </Link>}
+                          {canDelete && item.status !== 'IN_PROGRESS' && <button
                             onClick={() => {
                               setMaintenanceToDelete(item.id || item._id || null);
                               setShowDeleteModal(true);
@@ -458,7 +464,7 @@ export default function MaintenanceList() {
                             className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300"
                           >
                             Sil
-                          </button>
+                          </button>}
                         </div>
                       </td>
                     </tr>

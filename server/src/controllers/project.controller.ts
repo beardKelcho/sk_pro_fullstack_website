@@ -63,7 +63,7 @@ export class ProjectController {
   async createProject(req: Request, res: Response): Promise<void> {
     try {
       const projectData = req.body;
-      const userId = (req as { user?: { _id?: string } }).user?._id;
+      const userId = req.user?._id?.toString() || req.user?.id;
 
       // Pass request body + createdBy for logging
       const project = await projectService.createProject({
@@ -92,7 +92,7 @@ export class ProjectController {
         throw new AppError('Geçersiz proje ID', 400);
       }
 
-      const userId = (req as { user?: { _id?: string } }).user?._id;
+      const userId = req.user?._id?.toString() || req.user?.id;
 
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { _id, createdAt, updatedAt, createdBy, ...updateData } = req.body;

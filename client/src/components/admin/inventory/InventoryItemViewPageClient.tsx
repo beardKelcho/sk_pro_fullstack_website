@@ -7,6 +7,8 @@ import React, { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { usePermission } from '@/hooks/usePermission';
+import { Permission } from '@/config/permissionCore';
 import type { InventoryItem, Category, Location } from '@/services/inventoryService';
 import { toast } from 'react-toastify';
 import { ArrowLeft, Edit, QrCode } from 'lucide-react';
@@ -27,6 +29,7 @@ function InventoryItemViewContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const id = searchParams.get('id') as string;
+    const canEdit = usePermission(Permission.EQUIPMENT_UPDATE);
     const [item, setItem] = useState<InventoryItem | null>(null);
     const [loading, setLoading] = useState(true);
 
@@ -147,7 +150,7 @@ function InventoryItemViewContent() {
                     >
                         <QrCode className="w-5 h-5" />
                     </button>
-                    <button
+                    {canEdit && <button
                         onClick={() => {
                             ensureCategoriesLoaded().catch(() => undefined);
                             setIsEditModalOpen(true);
@@ -157,7 +160,7 @@ function InventoryItemViewContent() {
                     >
                         <Edit className="w-4 h-4" />
                         {categoriesLoading ? 'Hazırlanıyor...' : 'Düzenle'}
-                    </button>
+                    </button>}
                 </div>
             </div>
 
@@ -197,6 +200,19 @@ function InventoryItemViewContent() {
                     </div>
 
                     {/* Sub Components */}
+                    {!!item.allocations?.length && (
+                        <section className="mb-6 text-sm text-gray-800 dark:text-gray-100">
+                            <h3 className="font-semibold mb-2">Projelerdeki adetler</h3>
+                            <ul className="divide-y dark:divide-gray-700">
+                                {item.allocations.map(({ _id, quantity, currentProject }) => (
+                                    <li key={_id} className="flex justify-between gap-3 py-2">
+                                        <span>{currentProject?.name || 'Proje kaydı bulunamadı'} {currentProject?.location}</span>
+                                        <strong>{quantity} Adet</strong>
+                                    </li>
+                                ))}
+                            </ul>
+                        </section>
+                    )}
                     {item.subComponents && item.subComponents.length > 0 && (
                         <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
                             <h2 className="text-lg font-semibold mb-4 text-gray-900 dark:text-white">Alt Bileşenler (System Builder)</h2>

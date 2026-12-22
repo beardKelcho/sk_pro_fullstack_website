@@ -2,6 +2,7 @@ import { assignInventory, returnInventory } from '../services/inventoryTransfer.
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import Equipment from '../models/Equipment';
+import Case from '../models/Case';
 import Category from '../models/Category';
 import Location from '../models/Location';
 import Maintenance from '../models/Maintenance';
@@ -101,7 +102,7 @@ export class InventoryController {
             }
 
             const item = await Equipment.create([{
-                ...req.body, serialNumber: serialNumber || undefined, location: req.body.location || undefined,
+                ...req.body, sourceEquipment: undefined, serialNumber: serialNumber || undefined, location: req.body.location || undefined,
             }], { session });
             const createdItem = item[0];
 
@@ -145,8 +146,12 @@ export class InventoryController {
             }
 
             const data = withDisplayLocation(item.toObject());
+            const allocations = item.trackingType === 'BULK' && !item.sourceEquipment
+                ? await Equipment.find({ sourceEquipment: item._id, status: 'IN_USE' })
+                    .select('quantity currentProject').populate('currentProject', 'name location').lean()
+                : [];
 
-            res.status(200).json({ success: true, data });
+            res.status(200).json({ success: true, data: { ...data, allocations } });
         } catch (error) {
             res.status(500).json({ success: false, message: 'Sunucu hatası' });
         }
@@ -298,6 +303,9 @@ export class InventoryController {
                     if (!Number.isSafeInteger(quantity) || quantity < 0) throw new AppError('Miktar sıfır veya pozitif tam sayı olmalıdır', 400);
                     if (item.currentProject || item.status !== 'AVAILABLE') throw new AppError('Stok sayımı yalnızca depodaki müsait ekipman için yapılabilir', 400);
                 }
+                if (status && status !== item.status && await Equipment.exists({ sourceEquipment: id }).session(session)) {
+                    throw new AppError('Durum değişikliği için önce projedeki adetleri iade edin', 400);
+                }
                 if (trackingType && trackingType !== item.trackingType && (item.currentProject || await Equipment.exists({ sourceEquipment: id }).session(session))) {
                     throw new AppError('Projeye atanmış stok varken takip tipi değiştirilemez', 400);
                 }
@@ -326,6 +334,9 @@ export class InventoryController {
             res.status(200).json({ success: true, data: updated });
         } catch (error) {
             logger.error('Ürün güncelleme hatası:', error);
+            if ((error as { code?: number }).code === 11000) {
+                return res.status(409).json({ success: false, message: 'Bu seri numarası veya QR kodu zaten kayıtlı' });
+            }
             const statusCode = error instanceof AppError ? error.statusCode : error instanceof mongoose.Error.ValidationError ? 400 : 500;
             res.status(statusCode).json({ success: false, message: (error as Error).message });
         } finally { await session.endSession(); }
@@ -336,7 +347,10 @@ export class InventoryController {
         try {
             const { id } = req.params;
             if (await Equipment.exists({ $or: [{ _id: id, currentProject: { $ne: null } }, { sourceEquipment: id }] }) || await Maintenance.exists({ equipment: id, status: { $in: ['IN_PROGRESS', 'SCHEDULED'] } })) return res.status(409).json({ success: false, message: 'Atanmış stoğu veya açık bakımı bulunan ekipman silinemez' });
-            const item = await Equipment.findByIdAndDelete(id);
+            if (await Case.exists({ 'items.equipment': id, status: 'PENDING' })) {
+                return res.status(409).json({ success: false, message: 'Önce ekipmanı bekleyen kasadan çıkarın' });
+            }
+            const item = await Equipment.findOneAndDelete({ _id: id, currentProject: null });
 
             if (!item) {
                 return res.status(404).json({ success: false, message: 'Ürün bulunamadı' });

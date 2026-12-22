@@ -158,9 +158,10 @@ class CalendarSyncService {
                 const existingProject = await Project.findOne({ googleCalendarEventId: event.id });
 
                 if (event.status === 'cancelled') {
-                    if (existingProject) {
+                    if (existingProject && event.id) {
                         logger.info(`Google Event ${event.id} cancelled. Marking project as cancelled.`);
-                        await Project.findByIdAndUpdate(existingProject._id, { status: 'CANCELLED', _isFromSync: true });
+                        const { default: projectService } = await import('./project.service');
+                        await projectService.closeAutomatically(String(existingProject._id), { googleEventId: event.id });
                     }
                     continue;
                 }

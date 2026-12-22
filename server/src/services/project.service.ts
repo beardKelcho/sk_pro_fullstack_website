@@ -479,7 +479,41 @@ class ProjectService {
         return updatedProject;
     }
 
-    // ... (deleteProject and getStats unchanged)
+    // Recheck eligibility inside the transaction so an extension or a concurrent
+    // manual close cannot return stock a second time.
+    async closeAutomatically(id: string, trigger: { before: Date } | { googleEventId: string }) {
+        const scheduled = 'before' in trigger;
+        const changed = await mongoose.connection.transaction(async session => {
+            const filter: QueryFilter<IProject> = scheduled
+                ? { status: 'ACTIVE', endDate: { $lt: trigger.before } }
+                : { status: { $nin: ['COMPLETED', 'CANCELLED'] }, googleCalendarEventId: trigger.googleEventId };
+            const result = await Project.updateOne({ _id: id, ...filter },
+                { $set: { status: scheduled ? 'COMPLETED' : 'CANCELLED' } }, { session });
+            if (!result.matchedCount) return false;
+            const assigned = await Equipment.find({ currentProject: id }).session(session);
+            for (const item of assigned) {
+                await returnInventory(String(item._id), item.quantity,
+                    { automatedBy: scheduled ? 'SCHEDULER' : 'CALENDAR' }, session);
+            }
+            return true;
+        });
+        if (changed) await this.invalidateCache('projects:*');
+        return changed;
+    }
+
+    async completeExpiredProjects(before: Date) {
+        let count = 0;
+        const expired = Project.find({ status: 'ACTIVE', endDate: { $lt: before } }).select('_id').cursor();
+        for await (const project of expired) {
+            try {
+                if (await this.closeAutomatically(String(project._id), { before })) count++;
+            } catch (error) {
+                logger.error('Otomatik kapanış geri alındı', { projectId: project._id, error: String(error) });
+            }
+        }
+        return count;
+    }
+
     /**
      * Delete Project
      */

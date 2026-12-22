@@ -64,8 +64,11 @@ export async function assignInventory(
   return assigned;
 }
 
-export async function returnInventory(equipmentId: string, quantity: number, userId: string | undefined, session: ClientSession) {
-  if (!userId) throw new AppError('Stok işlemi için kullanıcı gerekli', 401);
+export async function returnInventory(
+  equipmentId: string, quantity: number,
+  actor: string | mongoose.Types.ObjectId | undefined | { automatedBy: 'SCHEDULER' | 'CALENDAR' }, session: ClientSession,
+) {
+  if (!actor) throw new AppError('Stok işlemi için kullanıcı gerekli', 401);
   validateQuantity(quantity);
   if (!mongoose.isValidObjectId(equipmentId)) throw new AppError('Geçersiz ekipman ID', 400);
   const item = await Equipment.findById(equipmentId).session(session);
@@ -104,7 +107,8 @@ export async function returnInventory(equipmentId: string, quantity: number, use
     await Project.updateOne({ _id: projectId }, { $pull: { equipment: item._id } }, { session });
   }
   await InventoryLog.create([{
-    equipment: returnedId, user: userId, action: 'CHECK_IN', quantityChanged: quantity,
+    ...(typeof actor === 'object' && 'automatedBy' in actor ? actor : { user: actor }),
+    equipment: returnedId, action: 'CHECK_IN', quantityChanged: quantity,
     project: projectId, toLocation: item.location, notes: 'Projeden iade',
   }], { session });
 }

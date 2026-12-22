@@ -100,7 +100,7 @@ export const deletePendingCase = async (req: Request, res: Response) => {
 export const getCases = async (req: Request, res: Response) => {
     try {
         const cases = await Case.find()
-            .populate('project', 'name')
+            .populate('project', 'name status')
             .populate('createdBy', 'name')
             .populate({
                 path: 'items.equipment',
@@ -126,7 +126,7 @@ export const getCaseById = async (req: Request, res: Response) => {
     try {
         const { id } = req.params;
         const caseItem = await Case.findById(id)
-            .populate('project', 'name')
+            .populate('project', 'name status')
             .populate('createdBy', 'name')
             .populate({
                 path: 'items.equipment',
@@ -160,9 +160,12 @@ export const processCaseQR = async (req: Request, res: Response) => {
         const { qrCode } = req.body;
         if (typeof qrCode !== 'string' || !qrCode.trim()) throw new AppError('QR Kod gereklidir', 400);
         const processed = await session.withTransaction(async () => {
-            const box = await Case.findOne({ qrCode }).session(session);
+            const box = await Case.findOne({ qrCode: qrCode.trim().toUpperCase() }).session(session);
             if (!box) throw new AppError('Geçersiz Kasa QR Kodu', 404);
             if (box.status === 'PROCESSED') throw new AppError('Bu kasa zaten işlenmiş', 409);
+            if (req.body.expectedUpdatedAt !== undefined && req.body.expectedUpdatedAt !== box.updatedAt.toISOString()) {
+                throw new AppError('Kasa değiştirildi. İçeriğini yeniden kontrol edip okutun.', 409);
+            }
             if (!box.project) throw new AppError('Kasaya proje atanmamış', 400);
             // Claim in the same transaction. Concurrent scans retry and see PROCESSED.
             box.status = 'PROCESSED';

@@ -2,7 +2,8 @@ import mongoose, { Schema, Document } from 'mongoose';
 
 export interface IInventoryLog extends Document {
     equipment: mongoose.Types.ObjectId;
-    user: mongoose.Types.ObjectId;
+    user?: mongoose.Types.ObjectId;
+    automatedBy?: 'SCHEDULER' | 'CALENDAR';
     action: 'CHECK_IN' | 'CHECK_OUT' | 'MAINTENANCE_START' | 'MAINTENANCE_END' | 'MOVE' | 'COUNT_UPDATE';
     quantityChanged: number;
     fromLocation?: mongoose.Types.ObjectId;
@@ -24,7 +25,11 @@ const InventoryLogSchema: Schema = new Schema(
         user: {
             type: mongoose.Schema.Types.ObjectId,
             ref: 'User',
-            required: true,
+            required: function (this: IInventoryLog) { return !this.automatedBy; },
+        },
+        automatedBy: {
+            type: String,
+            enum: ['SCHEDULER', 'CALENDAR'],
         },
         action: {
             type: String,

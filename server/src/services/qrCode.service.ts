@@ -62,7 +62,9 @@ class QrCodeService {
         // Validate Related Item
         let relatedExists = false;
         if (data.relatedType === 'Equipment') {
-            relatedExists = !!(await Equipment.findById(data.relatedId));
+            const item = await Equipment.findById(data.relatedId);
+            if (item?.sourceEquipment) throw new AppError('Etiket için ana stok kaydını seçin', 400);
+            relatedExists = !!item;
         } else if (data.relatedType === 'Project') {
             relatedExists = !!(await Project.findById(data.relatedId));
         }

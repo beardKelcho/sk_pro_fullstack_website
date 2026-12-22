@@ -1,6 +1,10 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { usePermission } from '@/hooks/usePermission';
+import { Permission } from '@/config/permissionCore';
 import dynamic from 'next/dynamic';
 import type { InventoryItem, Category, Location } from '@/services/inventoryService';
 import { Pencil, QrCode, Trash2, ArrowUpRight, ArrowDownLeft, Loader2 } from 'lucide-react';
@@ -15,6 +19,7 @@ import {
 } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
 
+const QRScanner = dynamic(() => import('@/components/admin/QRScanner'), { ssr: false });
 const AddItemModal = dynamic(() => import('@/components/admin/inventory/AddItemModal'), { ssr: false });
 const EditItemModal = dynamic(() => import('@/components/admin/inventory/EditItemModal'), { ssr: false });
 const AssignProjectModal = dynamic(() => import('@/components/admin/inventory/AssignProjectModal'), { ssr: false });
@@ -37,6 +42,11 @@ const ExportMenu = dynamic(() => import('@/components/admin/ExportMenu'), {
 const getInventoryService = async () => (await import('@/services/inventoryService')).default;
 
 export default function InventoryPage() {
+    const router = useRouter();
+    const canUpdate = usePermission(Permission.EQUIPMENT_UPDATE);
+    const canCreate = usePermission(Permission.EQUIPMENT_CREATE);
+    const canDelete = usePermission(Permission.EQUIPMENT_DELETE);
+    const [scanning, setScanning] = useState(false);
     const [items, setItems] = useState<InventoryItem[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
     const [locations, setLocations] = useState<Location[]>([]);
@@ -179,7 +189,7 @@ export default function InventoryPage() {
             size: 250,
             cell: info => (
                 <div>
-                    <div className="font-medium text-gray-900 dark:text-white">{String(info.getValue() || '')}</div>
+                    <Link className="font-medium text-gray-900 dark:text-white hover:underline" href={`/admin/inventory/view/?id=${info.row.original._id}`}>{String(info.getValue() || '')}</Link>
                     <div className="text-xs text-gray-500 truncate">{String(info.row.original.brand || '')} {String(info.row.original.model || '')}</div>
                 </div>
             )
@@ -231,25 +241,25 @@ export default function InventoryPage() {
                 const item = info.row.original;
                 return (
                     <div className="flex items-center justify-end gap-1">
-                        {item.status === 'AVAILABLE' && item.quantity > 0 && (
+                        {canUpdate && item.status === 'AVAILABLE' && item.quantity > 0 && (
                             <button data-testid={`inventory-assign-${item._id}`} onClick={() => setAssignItem(item)} className="p-2 text-cyan-600 hover:bg-cyan-50 dark:hover:bg-cyan-900/20 rounded-lg tooltip" title="Projeye Çık">
                                 <ArrowUpRight className="w-5 h-5" />
                             </button>
                         )}
-                        {item.status === 'IN_USE' && (
+                        {canUpdate && item.status === 'IN_USE' && (
                             <button data-testid={`inventory-return-${item._id}`} onClick={() => setReturnItem(item)} className="p-2 text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-900/20 rounded-lg tooltip" title="İade Al">
                                 <ArrowDownLeft className="w-5 h-5" />
                             </button>
                         )}
-                        <button data-testid={`inventory-edit-${item._id}`} onClick={() => setEditItem(item)} className="p-2 text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 rounded-lg tooltip" title="Düzenle">
+                        {canUpdate && <button data-testid={`inventory-edit-${item._id}`} onClick={() => setEditItem(item)} className="p-2 text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 rounded-lg tooltip" title="Düzenle">
                             <Pencil className="w-5 h-5" />
-                        </button>
+                        </button>}
                         <button data-testid={`inventory-qr-${item._id}`} onClick={() => setQrItem(item)} className="p-2 text-gray-600 hover:bg-gray-50 dark:hover:bg-gray-900/20 rounded-lg tooltip" title="QR Kod">
                             <QrCode className="w-5 h-5" />
                         </button>
-                        <button onClick={() => handleDelete(item._id)} className="p-2 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg tooltip" title="Sil">
+                        {canDelete && item.status !== 'IN_USE' && <button onClick={() => handleDelete(item._id)} className="p-2 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg tooltip" title="Sil">
                             <Trash2 className="w-5 h-5" />
-                        </button>
+                        </button>}
                     </div>
                 )
             }
@@ -301,8 +311,14 @@ export default function InventoryPage() {
                     <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Envanter Yönetimi</h1>
                     <p className="text-gray-500 dark:text-gray-400 mt-1">Ekipman takibi ve stok yönetimi</p>
                 </div>
-                <div className="flex gap-2">
-                    <button
+                <div className="flex gap-2 flex-wrap">
+                    <button type="button" className="px-4 py-2 rounded-lg flex items-center gap-2 border dark:text-white"
+                        onClick={() => setScanning(true)}>
+                        <QrCode className="w-5 h-5" /> QR Tara
+                    </button>
+                    {scanning && <QRScanner onClose={() => setScanning(false)}
+                        onScanSuccess={({ equipment }) => router.push(`/admin/inventory/view/?id=${equipment._id}`)} />}
+                    {canCreate && <button
                         onClick={() => setImportModalOpen(true)}
                         data-testid="inventory-import-trigger"
                         className="px-4 py-2 bg-green-600 dark:bg-green-700 hover:bg-green-700 text-white rounded-lg flex items-center gap-2 transition-colors"
@@ -311,9 +327,9 @@ export default function InventoryPage() {
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
                         </svg>
                         İçe Aktar
-                    </button>
+                    </button>}
                     <ExportMenu type="inventory" baseFilename="inventory" label="Dışa Aktar" />
-                    <button
+                    {canCreate && <button
                         onClick={() => setIsAddModalOpen(true)}
                         data-testid="inventory-add-trigger"
                         className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 transition-colors"
@@ -322,7 +338,7 @@ export default function InventoryPage() {
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
                         </svg>
                         Yeni Ekle
-                    </button>
+                    </button>}
                 </div>
             </div>
 

@@ -54,7 +54,7 @@ export default function AddCase() {
             const available = box.items.filter(item => item.equipment?._id);
             if (available.length !== box.items.length) toast.warning('Silinmiş ekipmanları yeniden seçin.');
             setFormData({
-                name: box.name, description: box.description || '', project: box.project?._id || '',
+                name: box.name, description: box.description || '', project: ['COMPLETED', 'CANCELLED'].includes(box.project?.status) ? '' : box.project?._id || '',
                 equipment: available.map(item => item.equipment._id),
                 equipmentQuantities: Object.fromEntries(available.map(item => [item.equipment._id, item.quantity])),
             });

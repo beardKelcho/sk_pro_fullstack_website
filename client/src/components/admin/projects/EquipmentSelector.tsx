@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo } from 'react';
-import { useQuery, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useInfiniteQuery } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
 import { QrCode, Search, ShoppingCart, X, Plus } from 'lucide-react';
 import { useScanQRCode } from '@/services/qrCodeService';
+import { parseQRContent } from '@/utils/qrContent';
 import QRScanner from '../QRScanner';
 import inventoryService, { type InventoryItem } from '@/services/inventoryService';
 
@@ -13,7 +14,6 @@ interface EquipmentSelectorProps {
 }
 
 export default function EquipmentSelector({ selectedEquipment, onSelectionChange, onItemsChange }: EquipmentSelectorProps) {
-    const queryClient = useQueryClient();
     const scan = useScanQRCode();
     const [searchTerm, setSearchTerm] = useState('');
     const [activeCategory, setActiveCategory] = useState<string>('all');
@@ -104,11 +104,6 @@ export default function EquipmentSelector({ selectedEquipment, onSelectionChange
 
     // Update map manually on scan success if item not in list
     const handleScanSuccessWithMapUpdate = (result: any) => {
-        if (result.isCase) {
-            void queryClient.invalidateQueries({ queryKey: ['inventory'] });
-            void queryClient.invalidateQueries({ queryKey: ['projects'] });
-            return;
-        }
         if (result.equipment) {
             setItemMap(prev => ({ ...prev, [result.equipment._id]: result.equipment }));
             handleScanSuccess(result);
@@ -119,7 +114,7 @@ export default function EquipmentSelector({ selectedEquipment, onSelectionChange
         <div className="flex flex-col h-[600px] border rounded-lg overflow-hidden bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-700">
             {/* Header / Tools */}
             <div className="p-4 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 flex flex-wrap gap-4 items-center justify-between">
-                <div className="relative flex-1 min-w-[200px]">
+                <div className="relative flex-1 min-w-[min(200px,100%)]">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
                     <input
                         type="text"
@@ -133,32 +128,26 @@ export default function EquipmentSelector({ selectedEquipment, onSelectionChange
 
 
                 {/* Inline QR Input */}
-                <div className="relative flex-1 min-w-[200px]">
+                <div className="relative flex-1 min-w-[min(200px,100%)]">
                     <QrCode className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
                     <input
                         type="text"
                         placeholder="QR kod okutun..."
                         className="w-full pl-9 pr-4 py-2 bg-white border-2 border-blue-500 rounded-lg focus:ring-2 focus:ring-blue-500 shadow-sm"
-                        disabled={scan.isPending}
+                        readOnly={scan.isPending}
                         onKeyDown={async (event) => {
                             if (event.key !== 'Enter') return;
                             event.preventDefault();
                             const input = event.currentTarget;
                             const raw = input.value.trim();
                             if (!raw || scan.isPending) return;
-                            let code = raw;
-                            if (raw.startsWith('{')) {
-                                try {
-                                    const parsed = JSON.parse(raw);
-                                    code = String(parsed.id || parsed._id || parsed.equipmentId || raw);
-                                } catch { /* a raw serial number */ }
-                            }
+                            const code = parseQRContent(raw);
+                            if (!code) return toast.error('Geçerli bir ekipman kodu girin.');
+                            if (/^CASE-[A-Z0-9]{8}$/i.test(code)) return toast.error('Kasa çıkışı için Kasa Yönetimi sayfasını kullanın.');
                             try {
                                 const result = await scan.mutateAsync({ qrContent: code });
                                 if (!result.equipment) return toast.error('Bu kod ekipmana ait değil');
-                                const id = result.equipment._id;
-                                if (selectedEquipment.includes(id)) toggleSelection(id);
-                                else handleScanSuccessWithMapUpdate(result);
+                                handleScanSuccessWithMapUpdate(result);
                                 input.value = '';
                             } catch {
                                 toast.error('Ekipman bulunamadı veya etiket pasif');
@@ -177,7 +166,7 @@ export default function EquipmentSelector({ selectedEquipment, onSelectionChange
                 </button>
             </div>
 
-            <div className="flex flex-1 overflow-hidden">
+            <div className="flex flex-col lg:flex-row flex-1 min-h-0 overflow-hidden">
                 {/* Left Panel: Categories */}
                 <div className="w-48 bg-white dark:bg-gray-800 border-r border-gray-200 dark:border-gray-700 overflow-y-auto hidden md:block">
                     <div className="p-2">
@@ -247,7 +236,7 @@ export default function EquipmentSelector({ selectedEquipment, onSelectionChange
                 </div>
 
                 {/* Right Panel: Basket */}
-                <div className="w-64 bg-white dark:bg-gray-800 border-l border-gray-200 dark:border-gray-700 overflow-y-auto flex flex-col">
+                <div className="max-h-40 lg:max-h-none w-full lg:w-64 bg-white dark:bg-gray-800 border-l border-gray-200 dark:border-gray-700 overflow-y-auto flex flex-col">
                     <div className="p-3 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
                         <div className="flex items-center gap-2 text-sm font-semibold text-gray-900 dark:text-white">
                             <ShoppingCart className="w-4 h-4" />
@@ -278,7 +267,7 @@ export default function EquipmentSelector({ selectedEquipment, onSelectionChange
                                         type="button"
                                         aria-label="Ekipmanı çıkar"
                                         onClick={() => toggleSelection(id)}
-                                        className="text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"
+                                        className="text-gray-400 hover:text-red-500 lg:opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity"
                                     >
                                         <X className="w-4 h-4" />
                                     </button>

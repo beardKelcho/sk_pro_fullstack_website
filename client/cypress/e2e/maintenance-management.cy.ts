@@ -1,3 +1,5 @@
+import { useLabelCamera } from '../support/qrCamera';
+
 describe('Bakım yaşam döngüsü', () => {
   const api = Cypress.env('NEXT_PUBLIC_API_URL') || 'http://localhost:5001/api';
   let equipmentId: string; let categoryId: string; let technician: string; let maintenanceId: string | undefined;
@@ -54,44 +56,33 @@ describe('Bakım yaşam döngüsü', () => {
       cy.request(`${api}/qr-codes/${_id}`).its('body.scanHistory').should('have.length', 1);
       // Supply a real encoded label as a video stream without requesting a device camera.
       cy.visit('/admin/projects/add');
-      let track: MediaStreamTrack;
-      cy.window().then(async win => {
-        const canvas = win.document.createElement('canvas');
-        canvas.width = 640;
-        canvas.height = 480;
-        const context = canvas.getContext('2d')!;
-        const image = win.document.createElement('img');
-        image.src = response?.body.qrImage;
-        await image.decode();
-        const frame = () => {
-          context.fillStyle = 'white';
-          context.fillRect(0, 0, 640, 480);
-          context.drawImage(image, 220, 140, 200, 200);
-        };
-        frame();
-        const stream = canvas.captureStream(10);
-        track = stream.getVideoTracks()[0];
-        const timer = win.setInterval(() => {
-          if (track.readyState === 'ended') win.clearInterval(timer);
-          else frame();
-        }, 100);
-        Cypress.sinon.stub(win.navigator.mediaDevices, 'getUserMedia').resolves(stream);
-      });
+      const checkStopped = useLabelCamera(response?.body.qrImage);
       cy.intercept('POST', '**/api/qr-codes/scan').as('cameraScan');
       cy.contains('button', 'Kamera').click();
       cy.contains('button', 'Kamerayı Başlat').click();
       cy.wait('@cameraScan', { requestTimeout: 15000 }).its('response.statusCode').should('eq', 200);
       cy.contains('Seçilenler (1)').should('be.visible');
       cy.contains('QR Kod Tarama').should('not.exist');
-      cy.then(() => expect(track.readyState).to.eq('ended'));
+      checkStopped();
       cy.request(`${api}/qr-codes/${_id}`).its('body.scanHistory').should('have.length', 2);
       cy.visit(`/admin/qr-codes?id=${_id}`);
       cy.contains('button', /^Düzenle$/).click();
       cy.contains('h3', 'QR Kod Düzenle').parent().find('input[type="text"]').clear().type('Yeni Başlık');
+      cy.contains('h3', 'QR Kod Düzenle').parent().find('input[type=checkbox]').uncheck();
       cy.intercept('PUT', '**/api/qr-codes/*').as('editQr');
       cy.contains('button', /^Kaydet$/).click();
       cy.wait('@editQr').its('response.statusCode').should('eq', 200);
       cy.contains('Yeni Başlık').should('be.visible');
+      cy.reload();
+      cy.contains('Pasif').should('be.visible');
+      cy.request({ method: 'POST', url: api + '/qr-codes/scan', body: { qrContent: code }, failOnStatusCode: false })
+        .its('status').should('eq', 403);
+      cy.request(api + '/qr-codes/' + _id).its('body.qrCode.scanCount').should('eq', 2);
+      cy.contains('button', /^Düzenle$/).click();
+      cy.contains('h3', 'QR Kod Düzenle').parent().find('input[type=checkbox]').check();
+      cy.contains('button', /^Kaydet$/).click();
+      cy.wait('@editQr').its('response.body.qrCode.isActive').should('eq', true);
+      cy.request('POST', api + '/qr-codes/scan', { qrContent: code }).its('body.relatedItem._id').should('eq', equipmentId);
       cy.contains('button', /^Sil$/).click();
       cy.intercept('DELETE', '**/api/qr-codes/*').as('deleteQr');
       cy.contains('h3', 'QR Kod Sil').parent().contains('button', /^Sil$/).click();

@@ -5,10 +5,12 @@ import logger from '@/utils/logger';
 import { useState, useRef, useEffect } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { useScanQRCode } from '@/services/qrCodeService';
-import { processCaseQR } from '@/services/caseService';
+import { parseQRContent } from '@/utils/qrContent';
 import { toast } from 'react-toastify';
 
 interface QRScannerProps {
+  onCaseScan?: (code: string) => Promise<boolean>;
+  onProjectScan?: (id: string) => void;
   onScanSuccess?: (result: any) => void;
   onClose?: () => void;
   action?: 'VIEW' | 'CHECK_IN' | 'CHECK_OUT' | 'MAINTENANCE' | 'OTHER';
@@ -19,6 +21,8 @@ interface QRScannerProps {
 }
 
 export default function QRScanner({
+  onCaseScan,
+  onProjectScan,
   onScanSuccess,
   onClose,
   action = 'VIEW',
@@ -101,22 +105,6 @@ export default function QRScanner({
     }
   };
 
-  const parseQRContent = (content: string): string => {
-    try {
-      const parsed = JSON.parse(content);
-      // Check for common ID fields
-      if (parsed.id) return parsed.id;
-      if (parsed._id) return parsed._id;
-      if (parsed.equipmentId) return parsed.equipmentId;
-      // If it's an object but no obvious ID, maybe return stringified or just the content?
-      // For now, if we can't find an ID, we might want to return the original content assuming it handles serials
-      return content;
-    } catch (e) {
-      // Not JSON, return as is
-      return content;
-    }
-  };
-
   const handleQRCodeScanned = async (qrContent: string) => {
     if (processing.current) return;
     processing.current = true;
@@ -132,15 +120,17 @@ export default function QRScanner({
         setError('Geçerli bir ekipman kodu girin.');
         return;
       }
-      logger.info('QR Parsed', { original: qrContent, parsed: cleanContent });
-
-      // Kasa QR Code check (CASE- ile başlıyorsa)
-      if (typeof cleanContent === 'string' && cleanContent.startsWith('CASE-')) {
-        if (!window.confirm('Bu kasadaki ekipmanlar kasaya bağlı projeye hemen atanacak. Devam edilsin mi?')) return;
-        await processCaseQR(cleanContent);
-        toast.success('Kasa başarıyla işlendi ve projeye atandı!');
-        if (onScanSuccess) onScanSuccess({ success: true, isCase: true, qr: cleanContent });
-        if (onClose) onClose();
+      setError(null);
+      if (onCaseScan) {
+        if (!/^CASE-[A-Z0-9]+$/i.test(cleanContent)) {
+          setError('Kasa etiketindeki CASE kodunu okutun.');
+          return;
+        }
+        if (await onCaseScan(cleanContent.toUpperCase())) onClose?.();
+        return;
+      }
+      if (/^CASE-[A-Z0-9]{8}$/i.test(cleanContent)) {
+        setError('Kasa çıkışı için Kasa Yönetimi sayfasında Kasa QR Tara düğmesini kullanın.');
         return;
       }
 
@@ -154,6 +144,11 @@ export default function QRScanner({
         location,
       });
 
+      if (!result.equipment && onProjectScan && result.relatedItemType === 'Project' && result.relatedInfo?._id) {
+        onProjectScan(result.relatedInfo._id);
+        onClose?.();
+        return;
+      }
       if (!result.equipment) {
         setError('Bu bir ekipman etiketi değil. Lütfen ekipman QR kodunu tarayın.');
         return;
@@ -169,7 +164,7 @@ export default function QRScanner({
       }
     } catch (err: any) {
       logger.error('Scan Error:', err);
-      toast.error(err.response?.data?.message || err.message || 'QR kod taranırken bir hata oluştu');
+      setError(err.response?.data?.message || err.message || 'QR kod taranırken bir hata oluştu');
     } finally {
       processing.current = false;
       if (alive.current) setBusy(false);
@@ -180,7 +175,7 @@ export default function QRScanner({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-75">
-      <div className="bg-white dark:bg-gray-800 rounded-lg p-6 max-w-md w-full mx-4">
+      <div className="bg-white dark:bg-gray-800 rounded-lg p-6 max-w-md w-full mx-4 max-h-[90vh] overflow-y-auto">
         <div className="flex justify-between items-center mb-4">
           <h2 className="text-xl font-bold text-gray-900 dark:text-white">QR Kod Tarama</h2>
           <button
@@ -198,7 +193,7 @@ export default function QRScanner({
         </div>
 
         {error && (
-          <div className="mb-4 p-3 bg-red-100 dark:bg-red-900 rounded text-red-700 dark:text-red-200">
+          <div role="alert" className="mb-4 p-3 bg-red-100 dark:bg-red-900 rounded text-red-700 dark:text-red-200">
             {error}
           </div>
         )}
@@ -237,7 +232,7 @@ export default function QRScanner({
               name="qrContent"
               disabled={busy}
               placeholder="QR kod içeriğini girin"
-              className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded dark:bg-gray-700 dark:text-white"
+              className="min-w-0 flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded dark:bg-gray-700 dark:text-white"
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();

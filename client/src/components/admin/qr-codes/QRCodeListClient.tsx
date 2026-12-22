@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -10,6 +11,8 @@ import { getStoredUserPermissions, getStoredUserRole } from '@/utils/authStorage
 import inventoryService, { InventoryItem } from '@/services/inventoryService';
 import { getAllProjects } from '@/services/projectService';
 import { useCreateQRCode, useQRCodes } from '@/services/qrCodeService';
+
+const QRScanner = dynamic(() => import('../QRScanner'), { ssr: false });
 
 type Target = 'Equipment' | 'Project';
 const control = 'rounded-md border p-2 bg-white dark:bg-gray-800 dark:border-gray-600';
@@ -27,7 +30,7 @@ function CreateLabel() {
       const params = { page: 1, limit: 50, search: search.trim() };
       if (target === 'Equipment') {
         const items: InventoryItem[] = (await inventoryService.getItems(params)).data;
-        return items.map(item => ({ id: item._id, name: item.name, detail: item.serialNumber || item._id }));
+        return items.filter(item => !item.sourceEquipment).map(item => ({ id: item._id, name: item.name, detail: item.serialNumber || item._id }));
       }
       const { projects } = await getAllProjects({ ...params, dateScope: 'all' });
       return projects.map(project => ({ id: project._id || project.id, name: project.name, detail: project.startDate?.slice(0, 10) }));
@@ -67,6 +70,8 @@ function CreateLabel() {
 }
 
 export default function QRCodeListClient() {
+  const router = useRouter();
+  const [scanning, setScanning] = useState(false);
   const [page, setPage] = useState(1);
   const [showCreate, setShowCreate] = useState(false);
   const { data, isLoading, isError, refetch } = useQRCodes({ page, limit: 20 });
@@ -75,6 +80,10 @@ export default function QRCodeListClient() {
     <div className="space-y-5 text-gray-900 dark:text-white">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">QR Kodlar</h1>
+        <button type="button" className={control + ' ml-auto'} onClick={() => setScanning(true)}>QR Tara</button>
+        {scanning && <QRScanner onClose={() => setScanning(false)}
+          onProjectScan={id => router.push(`/admin/projects/view/?id=${id}`)}
+          onScanSuccess={({ equipment }) => router.push(`/admin/inventory/view/?id=${equipment._id}`)} />}
         {canCreate && <button type="button" className={primary} aria-expanded={showCreate}
           onClick={() => setShowCreate(!showCreate)}>{showCreate ? 'Vazgeç' : 'Yeni QR Kod'}</button>}
       </div>

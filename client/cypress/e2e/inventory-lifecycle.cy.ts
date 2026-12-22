@@ -1,3 +1,5 @@
+import { useLabelCamera } from '../support/qrCamera';
+
 // Intercepts observe real requests. No response fixtures for stock or project changes.
 describe('Gerçek stok hareketleri', () => {
   const api = Cypress.env('NEXT_PUBLIC_API_URL') || 'http://localhost:5001/api';
@@ -125,6 +127,53 @@ describe('Gerçek stok hareketleri', () => {
       row(id).should('contain', 'Müsait').and('contain', 'Depo ' + tag);
       getItem(id).should('include', { quantity: 1, status: 'AVAILABLE', serialNumber: 'SN' + tag });
       cy.request(stock + '/items?location=' + warehouse).its('body.pagination.total').should('eq', 1);
+    });
+  });
+
+  it('proje etiketini QR Kodlar sayfasından okutur ve doğru işi açar', () => {
+    cy.request('POST', api + '/qr-codes', { type: 'PROJECT', relatedType: 'Project', relatedId: project }).then(({ body }) => {
+      cy.visit('/admin/qr-codes/');
+      cy.contains('button', 'QR Tara').click();
+      cy.get('input[name=qrContent]').type(body.qrCode.code + '{enter}');
+      cy.location('pathname').should('include', '/projects/view');
+      cy.location('search').should('eq', '?id=' + project);
+      cy.contains('Konser ' + tag).should('be.visible');
+      cy.request('DELETE', api + '/qr-codes/' + body.qrCode._id);
+    });
+  });
+
+  it('projeye ayrılan adedin yazıcı etiketini okutur ve iade sonrası aynı stok kaydını açar', () => {
+    add('Etiket ' + tag, 5).then(id => {
+      assign(id, 2);
+      cy.request(stock + '/items?category=' + category).then(({ body }) => {
+        const part = body.data.find((entry: { sourceEquipment?: string }) => entry.sourceEquipment === id);
+        cy.get(`[data-testid="inventory-qr-${part._id}"]`).click();
+        cy.window().then(win => { cy.stub(win, 'print').as('print'); });
+        cy.contains('button', 'Yazdır').click();
+        cy.get('@print').should('have.been.calledOnce');
+        cy.get('[data-inventory-label] svg').then($svg => {
+          const markup = new XMLSerializer().serializeToString($svg[0]);
+          const label = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(markup);
+          cy.get('[aria-label="QR kodu kapat"]').click();
+          const scanLabel = () => {
+            const checkStopped = useLabelCamera(label);
+            cy.intercept('GET', '**/api/scan/*').as('scanStock');
+            cy.contains('button', 'QR Tara').click();
+            cy.contains('button', 'Kamerayı Başlat').click();
+            cy.wait('@scanStock', { requestTimeout: 15000 }).its('response.body.equipment._id').should('eq', id);
+            checkStopped();
+            cy.location('search').should('eq', '?id=' + id);
+            cy.contains('h1', 'Etiket ' + tag).should('be.visible');
+          };
+          scanLabel();
+          cy.contains('section', 'Projelerdeki adetler').should('contain', '2 Adet').and('contain', 'Konser ' + tag);
+          cy.contains('3 Adet').should('be.visible');
+          closeProject('COMPLETED');
+          scanLabel();
+          cy.contains('5 Adet').should('be.visible');
+          cy.contains('Projelerdeki adetler').should('not.exist');
+        });
+      });
     });
   });
 

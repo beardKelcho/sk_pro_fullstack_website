@@ -14,6 +14,7 @@ export interface Case {
     status: 'PENDING' | 'PROCESSED';
     qrCode: string;
     createdAt: string;
+    updatedAt: string;
     createdBy?: any;
 }
 
@@ -46,7 +47,7 @@ export const getCaseById = async (id: string): Promise<Case> => {
     return response.data.case;
 };
 
-export const processCaseQR = async (qrCode: string): Promise<Case> => {
-    const response = await axiosInstance.post('/cases/process-qr', { qrCode });
+export const processCaseQR = async (qrCode: string, expectedUpdatedAt: string): Promise<Case> => {
+    const response = await axiosInstance.post('/cases/process-qr', { qrCode, expectedUpdatedAt });
     return response.data.case;
 };

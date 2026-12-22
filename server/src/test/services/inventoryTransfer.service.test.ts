@@ -19,9 +19,9 @@ const fixture = async () => {
   const box = await Case.create({ name: 'Test case', qrCode: 'CASE-TEST', project: project._id, createdBy: userId, items: [{ equipment: item._id, quantity: 2 }] });
   return { project, item, box };
 };
-const scan = async (qrCode: string) => {
+const scan = async (qrCode: string, expectedUpdatedAt?: string) => {
   const json = jest.fn(); const status = jest.fn().mockReturnValue({ json });
-  await processCaseQR({ body: { qrCode }, user: { id: userId } } as unknown as Request, { status } as unknown as Response);
+  await processCaseQR({ body: { qrCode, expectedUpdatedAt }, user: { id: userId } } as unknown as Request, { status } as unknown as Response);
   return { status: status.mock.calls[0][0], body: json.mock.calls[0][0] };
 };
 
@@ -40,6 +40,14 @@ test('a QR-labelled bulk split and partial/full return preserve stock and its la
   expect((await Equipment.findById(item._id))?.qrCode).toBe('BULK-UNIQUE');
   expect(await Equipment.findById(child._id)).toBeNull();
   expect((await Project.findById(project._id))?.equipment).toHaveLength(0);
+});
+
+test('a stale checkout confirmation cannot transfer a modified case', async () => {
+  const { item, box } = await fixture();
+  const stale = new Date(box.updatedAt.getTime() - 1).toISOString();
+  expect((await scan(box.qrCode, stale)).status).toBe(409);
+  expect((await Equipment.findById(item._id))?.quantity).toBe(10);
+  expect((await Case.findById(box._id))?.status).toBe('PENDING');
 });
 
 test('concurrent and repeated scans transfer a case once', async () => {
@@ -88,4 +96,39 @@ test('a legacy bulk record retains its physical QR label after a partial and fin
   expect(labelled?.currentProject).toBeFalsy();
   expect((await Equipment.find()).reduce((sum, stock) => sum + stock.quantity, 0)).toBe(10);
   expect((await Project.findById(project._id))?.equipment).toHaveLength(0);
+});
+
+test('automatic closure returns case stock once and skips extended projects', async () => {
+  const { default: projects } = await import('../../services/project.service');
+  const { item, box, project } = await fixture();
+  project.status = 'ACTIVE';
+  await project.save();
+  expect((await scan(box.qrCode)).status).toBe(200);
+  if (!project.endDate) throw new Error('Missing fixture date');
+  const before = new Date(project.endDate.getTime() + 1000);
+  expect(await projects.completeExpiredProjects(project.endDate)).toBe(0);
+  expect(await projects.completeExpiredProjects(before)).toBe(1);
+  expect(await projects.completeExpiredProjects(before)).toBe(0);
+  expect(await Project.findById(project._id)).toMatchObject({ status: 'COMPLETED', equipment: [] });
+  expect((await Equipment.findById(item._id))?.quantity).toBe(10);
+  expect(await InventoryLog.countDocuments({ automatedBy: 'SCHEDULER', action: 'CHECK_IN', quantityChanged: 2 })).toBe(1);
+});
+
+test('calendar cancellation rolls back on log failure and retries without duplicate returns', async () => {
+  const { default: projects } = await import('../../services/project.service');
+  const { item, box, project } = await fixture();
+  project.googleCalendarEventId = 'event';
+  await project.save();
+  await scan(box.qrCode);
+  const cancel = (googleEventId: string) => projects.closeAutomatically(String(project._id), { googleEventId });
+  expect(await cancel('other')).toBe(false);
+  jest.spyOn(InventoryLog, 'create').mockRejectedValueOnce(new Error('log failed'));
+  await expect(cancel('event')).rejects.toThrow('log failed');
+  expect((await Equipment.findById(item._id))?.quantity).toBe(8);
+  expect((await Project.findById(project._id))?.status).toBe('APPROVED');
+  expect(await cancel('event')).toBe(true);
+  expect(await cancel('event')).toBe(false);
+  expect((await Equipment.findById(item._id))?.quantity).toBe(10);
+  expect(await Project.findById(project._id)).toMatchObject({ status: 'CANCELLED', equipment: [] });
+  expect(await InventoryLog.countDocuments({ automatedBy: 'CALENDAR', action: 'CHECK_IN' })).toBe(1);
 });

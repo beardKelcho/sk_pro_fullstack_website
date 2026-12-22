@@ -118,3 +118,18 @@ test('profile projects include only assignments for the requested team member', 
   expect(result.total).toBe(1);
   expect(result.projects[0].name).toBe('Atanmış');
 });
+
+test('GraphQL create, close and delete use the project inventory lifecycle', async () => {
+  const { resolvers } = await import('../../config/graphql');
+  const { client, equipment } = await fixture();
+  const context = { user: { id: String(actor), email: 'test@example.com', role: 'ADMIN' } };
+  const input = { name: 'GraphQL', clientId: String(client._id), startDate: '2027-01-01', status: 'ACTIVE' };
+  const create = () => resolvers.Mutation.createProject(null, { input: { ...input, equipmentIds: [String(equipment._id)] } }, context);
+  const first = await create();
+  expect((await Equipment.findById(equipment._id))?.status).toBe('IN_USE');
+  await resolvers.Mutation.updateProject(null, { id: String(first?._id), input: { ...input, status: 'COMPLETED' } }, context);
+  expect((await Equipment.findById(equipment._id))?.status).toBe('AVAILABLE');
+  const second = await create();
+  await resolvers.Mutation.deleteProject(null, { id: String(second?._id) }, context);
+  expect((await Equipment.findById(equipment._id))?.status).toBe('AVAILABLE');
+});

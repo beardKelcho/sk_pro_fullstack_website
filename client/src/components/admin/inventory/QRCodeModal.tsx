@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { InventoryItem } from '@/services/inventoryService';
 import { QRCodeSVG } from 'qrcode.react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -13,10 +14,8 @@ interface QRCodeModalProps {
 const QRCodeModal: React.FC<QRCodeModalProps> = ({ isOpen, onClose, item }) => {
     if (!isOpen || !item) return null;
 
-    const qrValue = JSON.stringify({
-        id: item._id,
-        name: item.name
-    });
+    // A project allocation disappears on return. Print the durable warehouse ID.
+    const qrValue = item.sourceEquipment || item._id;
 
     const handlePrint = () => {
         window.print();
@@ -34,7 +33,7 @@ const QRCodeModal: React.FC<QRCodeModalProps> = ({ isOpen, onClose, item }) => {
                 >
                     <div className="p-6 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center">
                         <h2 className="text-xl font-bold text-gray-900 dark:text-white">QR Kod</h2>
-                        <button onClick={onClose} className="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300">
+                        <button type="button" aria-label="QR kodu kapat" onClick={onClose} className="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300">
                             ✕
                         </button>
                     </div>
@@ -45,16 +44,17 @@ const QRCodeModal: React.FC<QRCodeModalProps> = ({ isOpen, onClose, item }) => {
                                 {item.name}
                             </h3>
                             <p className="text-sm text-gray-500 dark:text-gray-400 font-mono">
-                                {item.serialNumber || item._id}
+                                {item.serialNumber || qrValue}
                             </p>
                         </div>
 
+                        {item.sourceEquipment && <p className="text-sm mb-2">Bu etiket ana stok kaydını açar.</p>}
                         <div className="bg-white p-4 rounded-xl border border-gray-100">
                             <QRCodeSVG
                                 value={qrValue}
                                 size={200}
                                 level="H"
-                                includeMargin={true}
+                                marginSize={4}
                             />
                         </div>
 
@@ -73,40 +73,25 @@ const QRCodeModal: React.FC<QRCodeModalProps> = ({ isOpen, onClose, item }) => {
                 </motion.div>
 
                 {/* Print View - Hidden on screen, Visible on print */}
-                <div className="hidden print:flex print:fixed print:inset-0 print:items-center print:justify-center bg-white">
+                {createPortal(<div data-inventory-label className="hidden print:flex print:fixed print:inset-0 print:items-center print:justify-center bg-white">
                     <InventoryLabel
-                        serialNumber={item.serialNumber || item._id}
+                        serialNumber={item.serialNumber || qrValue}
                         inventoryName={item.name}
                         brand={item.brand}
                         qrData={qrValue}
                     />
-                </div>
+                </div>, document.body)}
 
                 {/* Global Print Styles */}
                 <style jsx global>{`
                     @media print {
-                        body * {
-                            visibility: hidden;
-                        }
-                        .fixed, .fixed * {
-                            visibility: visible;
-                        }
-                        .fixed {
-                            position: fixed;
-                            left: 0;
-                            top: 0;
-                            width: 100%;
-                            height: 100%;
-                            background: white;
-                            padding: 0;
-                            margin: 0;
-                            display: flex;
-                            align-items: center;
-                            justify-content: center;
-                        }
-                        /* Hide the screen modal specifically */
-                        .print\\:hidden {
+                        body > :not([data-inventory-label]) {
                             display: none !important;
+                        }
+                        [data-inventory-label] {
+                            display: flex !important;
+                            position: fixed;
+                            inset: 0;
                         }
                     }
                 `}</style>

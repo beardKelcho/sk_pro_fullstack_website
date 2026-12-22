@@ -160,8 +160,17 @@ const requireManagerRole = (context: GraphQLContext) => {
   }
 };
 
-// GraphQL Resolvers
-const resolvers = {
+function projectFields({ clientId, teamIds, equipmentIds, startDate, endDate, ...fields }: ProjectInput) {
+  return {
+    ...fields, client: clientId, team: teamIds, equipment: equipmentIds,
+    startDate: new Date(startDate), endDate: endDate ? new Date(endDate) : undefined,
+  };
+}
+
+export const resolvers = {
+  Equipment: {
+    type: (item: { trackingType: string }) => item.trackingType,
+  },
   Query: {
     projects: async (_: unknown, args: QueryArgs, context: GraphQLContext) => {
       requireAuth(context);
@@ -187,13 +196,12 @@ const resolvers = {
       if (args.status) query.status = args.status;
       return Equipment.find(query)
         .limit(args.limit || 10)
-        .skip(args.offset || 0)
-        .populate('responsibleUser');
+        .skip(args.offset || 0);
     },
     equipmentItem: async (_: unknown, args: { id: string }, context: GraphQLContext) => {
       requireAuth(context);
       const { Equipment } = await import('../models');
-      return Equipment.findById(args.id).populate('responsibleUser');
+      return Equipment.findById(args.id);
     },
     tasks: async (_: unknown, args: QueryArgs, context: GraphQLContext) => {
       requireAuth(context);
@@ -225,44 +233,20 @@ const resolvers = {
   Mutation: {
     createProject: async (_: unknown, args: { input: ProjectInput }, context: GraphQLContext) => {
       requireManagerRole(context);
-      const { Project } = await import('../models');
-      const project = await Project.create({
-        ...args.input,
-        status: args.input.status as import('../models/Project').IProject['status'],
-        client: args.input.clientId,
-        team: args.input.teamIds || [],
-        equipment: args.input.equipmentIds || [],
-      });
-      const populated = await project.populate('client');
-      const populated2 = await populated.populate('team');
-      return await populated2.populate('equipment');
+      const { default: projects } = await import('../services/project.service');
+      const project = await projects.createProject({ ...projectFields(args.input), createdBy: requireAuth(context).id });
+      return resolvers.Query.project(_, { id: String(project._id) }, context);
     },
     updateProject: async (_: unknown, args: MutationArgs, context: GraphQLContext) => {
       requireManagerRole(context);
-      const { Project } = await import('../models');
-      const updateData: Record<string, unknown> = { ...args.input };
-      if (updateData.clientId) {
-        updateData.client = updateData.clientId;
-        delete updateData.clientId;
-      }
-      if (updateData.teamIds) {
-        updateData.team = updateData.teamIds;
-        delete updateData.teamIds;
-      }
-      if (updateData.equipmentIds) {
-        updateData.equipment = updateData.equipmentIds;
-        delete updateData.equipmentIds;
-      }
-      const project = await Project.findByIdAndUpdate(args.id, updateData, { returnDocument: 'after' });
-      if (!project) return null;
-      const populated = await project.populate('client');
-      const populated2 = await populated.populate('team');
-      return await populated2.populate('equipment');
+      const { default: projects } = await import('../services/project.service');
+      await projects.updateProject(args.id, { ...projectFields(args.input), userId: requireAuth(context).id });
+      return resolvers.Query.project(_, { id: args.id }, context);
     },
     deleteProject: async (_: unknown, args: { id: string }, context: GraphQLContext) => {
       requireAdminRole(context);
-      const { Project } = await import('../models');
-      await Project.findByIdAndDelete(args.id);
+      const { default: projects } = await import('../services/project.service');
+      await projects.deleteProject(args.id, requireAuth(context).id);
       return true;
     },
   },

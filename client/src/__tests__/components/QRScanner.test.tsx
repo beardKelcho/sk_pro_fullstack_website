@@ -60,11 +60,11 @@ test('duplicate camera frames produce a single scan and release the camera', asy
   expect(device.stop).toHaveBeenCalledTimes(1);
 });
 
-test('cancelled case assignment does not change inventory', async () => {
-  const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false);
+test('equipment selection never dispatches a scanned case', async () => {
   render(<QRScanner />);
-  fireEvent.change(screen.getByPlaceholderText('QR kod içeriğini girin'), { target: { value: 'CASE-123' } });
+  fireEvent.change(screen.getByPlaceholderText('QR kod içeriğini girin'), { target: { value: 'CASE-ABC12345' } });
   fireEvent.click(screen.getByText('Tara'));
-  await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+  await screen.findByText(/Kasa Yönetimi/);
+  expect(mockScan).not.toHaveBeenCalled();
   expect(processCaseQR).not.toHaveBeenCalled();
 });

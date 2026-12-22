@@ -15,8 +15,8 @@ const router = Router();
 router.use(authenticate);
 const manageCases = authorize('ADMIN', 'FIRMA_SAHIBI', 'PROJE_YONETICISI');
 
-// QR tarama: sadece QR_SCAN yetkisi olan roller (stok düşme + envanter log işlemi)
-router.post('/process-qr', requirePermission(Permission.QR_SCAN), processCaseQR);
+// Kasa çıkışı stok değiştirir. Salt okunur tarama yetkisi yeterli değildir.
+router.post('/process-qr', requirePermission(Permission.QR_SCAN), requirePermission(Permission.EQUIPMENT_UPDATE), processCaseQR);
 
 router
     .route('/')

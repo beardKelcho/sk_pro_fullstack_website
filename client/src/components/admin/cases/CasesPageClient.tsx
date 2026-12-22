@@ -1,13 +1,26 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import dynamic from 'next/dynamic';
+import { useQueryClient } from '@tanstack/react-query';
+import { usePermission } from '@/hooks/usePermission';
+import { Permission } from '@/config/permissionCore';
 import Link from 'next/link';
 import { getStoredUserRole } from '@/utils/authStorage';
-import { getCases, deleteCase, Case } from '@/services/caseService';
+import { getCases, getCaseById, deleteCase, processCaseQR, Case } from '@/services/caseService';
 import { toast } from 'react-toastify';
 import QRCodePrintModal from '@/components/admin/QRCodePrintModal';
 
+const QRScanner = dynamic(() => import('../QRScanner'), { ssr: false });
+
+const isClosed = (box: Case) => ['COMPLETED', 'CANCELLED'].includes(box.project?.status);
+const contentLine = ({ equipment, quantity }: Case['items'][number]) =>
+    `${quantity} × ${equipment?.name || 'Silinmiş ekipman'}${equipment?.serialNumber ? ' · ' + equipment.serialNumber : ''}`;
+
 export default function CasesPage() {
+    const canDispatch = usePermission(Permission.EQUIPMENT_UPDATE);
+    const queryClient = useQueryClient();
+    const [scanning, setScanning] = useState(false);
     const canManage = ['ADMIN', 'FIRMA_SAHIBI', 'PROJE_YONETICISI'].includes(getStoredUserRole());
     const removeCase = async (box: Case) => {
         if (!window.confirm(box.name + ' adlı bekleyen kasa silinsin mi?')) return;
@@ -41,6 +54,30 @@ export default function CasesPage() {
         }
     };
 
+    const dispatchCase = async (code: string) => {
+        const match = cases.find(box => box.qrCode === code);
+        if (!match) {
+            await fetchCases();
+            throw new Error('Kasa bulunamadı. Liste yenilendi, kodu kontrol edin.');
+        }
+        const box = await getCaseById(match._id);
+        if (box.status !== 'PENDING') throw new Error('Bu kasa için çıkış zaten yapıldı.');
+        if (!box.project || isClosed(box)) throw new Error('Önce kasaya açık bir proje atayın.');
+        if (box.items.some(item => !item.equipment)) throw new Error('Kasada silinmiş ekipman var. İçeriği düzenleyin.');
+        const prompt = [box.name, `Proje: ${box.project.name}`, ...box.items.map(contentLine),
+            '', 'Bu ekipmanlar depodan çıkarılsın mı?'].join('\n');
+        if (!window.confirm(prompt)) return false;
+        try {
+            await processCaseQR(code, box.updatedAt);
+            void queryClient.invalidateQueries({ queryKey: ['inventory'] });
+            void queryClient.invalidateQueries({ queryKey: ['projects'] });
+            toast.success('Kasa projeye atandı.');
+            return true;
+        } finally {
+            await fetchCases();
+        }
+    };
+
     const handlePrintQR = (c: Case) => {
         setSelectedCase(c);
         setShowQRModal(true);
@@ -57,6 +94,9 @@ export default function CasesPage() {
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
+                    {canDispatch && <button type="button" disabled={loading} onClick={() => setScanning(true)}
+                        className="border rounded-lg px-4 py-2 text-sm dark:text-white">Kasa QR Tara</button>}
+                    {scanning && <QRScanner onCaseScan={dispatchCase} onClose={() => setScanning(false)} />}
                     {canManage && <Link href="/admin/cases/add">
                         <button className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors shadow-sm flex items-center">
                             <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -109,19 +149,24 @@ export default function CasesPage() {
                                         </td>
                                         <td className="py-3 px-4">
                                             <div className="text-sm text-gray-600 dark:text-gray-300">
-                                                {c.items.length} çeşit ekipman
+                                                <details>
+                                                    <summary className="cursor-pointer">{c.items.length} çeşit · {c.items.reduce((sum, item) => sum + item.quantity, 0)} adet</summary>
+                                                    <ul className="mt-2">
+                                                        {c.items.map((item, index) => <li key={index}>{contentLine(item)}</li>)}
+                                                    </ul>
+                                                </details>
                                             </div>
                                         </td>
                                         <td className="py-3 px-4">
                                             {c.status === 'PROCESSED' ? (
                                                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300">
                                                     <svg className="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path></svg>
-                                                    İşlendi / Çıkış Yapıldı
+                                                    {isClosed(c) ? 'Proje kapandı' : !c.project ? 'Proje silindi' : 'İşlendi / Çıkış Yapıldı'}
                                                 </span>
                                             ) : (
                                                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300">
                                                     <svg className="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                                                    Bekliyor
+                                                    {isClosed(c) ? 'Yeni proje seçin' : 'Bekliyor'}
                                                 </span>
                                             )}
                                         </td>

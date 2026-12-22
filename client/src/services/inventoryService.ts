@@ -13,6 +13,8 @@ export interface InventoryItem {
     model?: string;
     criticalStockLevel: number;
     qrCode?: string;
+    sourceEquipment?: string;
+    allocations?: { _id: string; quantity: number; currentProject?: { name: string; location?: string } }[];
     createdAt: string;
     updatedAt: string;
     subComponents?: Array<{

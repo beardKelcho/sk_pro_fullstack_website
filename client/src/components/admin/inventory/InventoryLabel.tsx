@@ -1,5 +1,5 @@
 import React from 'react';
-import Image from 'next/image';
+import { QRCodeSVG } from 'qrcode.react';
 
 interface InventoryLabelProps {
     serialNumber: string;
@@ -14,8 +14,6 @@ const InventoryLabel: React.FC<InventoryLabelProps> = ({
     brand,
     qrData,
 }) => {
-    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(qrData)}`;
-
     return (
         <>
             <style
@@ -38,13 +36,8 @@ const InventoryLabel: React.FC<InventoryLabelProps> = ({
                 {/* Sol Sütun (%38) */}
                 <div className="w-[38%] flex flex-col items-center justify-center p-1 border-r border-gray-100">
                     <div className="w-full aspect-square relative flex items-center justify-center mb-0.5">
-                        <Image
-                            src={qrUrl}
-                            alt={`QR: ${serialNumber}`}
-                            fill
-                            unoptimized
-                            className="object-contain"
-                        />
+                        <QRCodeSVG value={qrData} level="H" marginSize={4} size={200}
+                            title={`QR: ${serialNumber}`} className="w-full h-auto" />
                     </div>
                     <span className="text-[7px] leading-none font-mono text-center break-all text-gray-800">
                         {serialNumber}

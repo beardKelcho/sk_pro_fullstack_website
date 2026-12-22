@@ -111,9 +111,9 @@ export const scheduleEquipmentStatusCheck = () => {
           const now = new Date();
           const hoursSinceCompletion = (now.getTime() - completedDate.getTime()) / (1000 * 60 * 60);
 
-          if (hoursSinceCompletion > 24) {
-            equipment.status = 'AVAILABLE';
-            await equipment.save();
+          if (hoursSinceCompletion > 24 && !await Maintenance.exists({ equipment: equipment._id, status: 'IN_PROGRESS' })) {
+            await Equipment.updateOne({ _id: equipment._id, status: 'MAINTENANCE', updatedAt: equipment.updatedAt },
+              { $set: { status: 'AVAILABLE' } });
             logger.info(`Ekipman durumu güncellendi: ${equipment.name} -> AVAILABLE`);
           }
         }
@@ -247,20 +247,8 @@ export const scheduleAutoUpdateProjectStatus = () => {
       const approvedToActiveCount = (approvedToActiveResult as any).modifiedCount ?? (approvedToActiveResult as any).nModified ?? 0;
 
       // 2. ACTIVE -> COMPLETED: Bitiş tarihi bugünden önce olan projeler
-      const activeToCompletedResult = await Project.updateMany(
-        {
-          status: 'ACTIVE',
-          endDate: { $exists: true, $ne: null, $lt: now }, // Bitiş tarihi bugünden önce
-        },
-        {
-          $set: {
-            status: 'COMPLETED',
-          },
-        }
-      );
-
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const activeToCompletedCount = (activeToCompletedResult as any).modifiedCount ?? (activeToCompletedResult as any).nModified ?? 0;
+      const { default: projectService } = await import('../services/project.service');
+      const activeToCompletedCount = await projectService.completeExpiredProjects(now);
 
       if (approvedToActiveCount > 0 || activeToCompletedCount > 0) {
         logger.info(

@@ -1,3 +1,5 @@
+import { useLabelCamera } from '../support/qrCamera';
+
 describe('Kasa ve proje stok döngüsü', () => {
   const api = Cypress.env('NEXT_PUBLIC_API_URL') || 'http://localhost:5001/api';
   const cases = api + '/cases';
@@ -42,9 +44,14 @@ describe('Kasa ve proje stok döngüsü', () => {
       expect(response?.body.case.items[0].quantity).to.eq(2);
     });
     row().should('contain', 'Atanmadı');
+    row().contains('summary', '1 çeşit · 2 adet').click();
+    row().contains('li', '2 × ' + item).should('be.visible');
   });
 
   afterEach(() => {
+    if (id) cy.request({ url: cases + '/' + id, failOnStatusCode: false }).then(r => {
+      if (r.body.case?.status === 'PENDING') cy.request('DELETE', cases + '/' + id);
+    });
     if (project) cy.request('DELETE', api + '/projects/' + project);
     if (equipment) cy.request('DELETE', api + '/inventory/items/' + equipment);
     if (category) cy.request('DELETE', api + '/inventory/categories/' + category);
@@ -64,6 +71,39 @@ describe('Kasa ve proje stok döngüsü', () => {
     checkStock(5);
   });
 
+  it('ekipman seçimi tekrarlı QR ile silinmez, kasa etiketi formdan stok düşmez', () => {
+    cy.request({ method: 'DELETE', url: api + '/inventory/items/' + equipment, failOnStatusCode: false })
+      .its('status').should('eq', 409);
+    cy.visit('/admin/projects/add/');
+    const qr = 'input[placeholder="QR kod okutun..."]';
+    cy.get(qr).type(JSON.stringify({ id: equipment, name: 'Eski isim' }), { parseSpecialCharSequences: false });
+    cy.get(qr).type('{enter}');
+    cy.contains('Seçilenler (1)').should('be.visible');
+    cy.get(qr).should('have.value', '').type(equipment + '{enter}');
+    cy.get(qr).should('have.value', '');
+    cy.contains('Seçilenler (1)').should('be.visible');
+    cy.contains('button', 'Kamera').click();
+    cy.get('input[name=qrContent]').type(qrCode + '{enter}');
+    cy.contains('[role=alert]', 'Kasa Yönetimi').should('be.visible');
+    cy.get('@scan.all').should('have.length', 0);
+    checkStock(5);
+  });
+
+  it('teknisyen etiketi okuyabilir ama kasayı depodan çıkaramaz', () => {
+    cy.request('PUT', cases + '/' + id, { name, project, items: [{ equipment, quantity: 2 }] });
+    cy.request('POST', api + '/users', {
+      name: 'Kasa Test', email: 'case-roles-' + tag + '@example.com', password: 'RoleTest!937', role: 'TEKNISYEN',
+    }).then(({ body }) => {
+      cy.loginAsUser(body.user.email, 'RoleTest!937');
+      cy.request(api + '/scan/' + equipment).its('body.equipment._id').should('eq', equipment);
+      cy.request({ method: 'POST', url: cases + '/process-qr', body: { qrCode }, failOnStatusCode: false })
+        .its('status').should('eq', 403);
+      cy.loginAsAdmin();
+      cy.request('DELETE', api + '/users/' + body.user._id);
+      checkStock(5);
+    });
+  });
+
   it('proje ve adedi günceller, QR çıktısı alır, çıkış ve kapanışı doğrular', () => {
     const body = {name, project, items: [{equipment, quantity: 6}]};
     cy.request({method:'POST', url:cases, body, failOnStatusCode:false}).its('status').should('eq',400);
@@ -80,7 +120,9 @@ describe('Kasa ve proje stok döngüsü', () => {
     });
     checkStock(5);
     row().find('[data-tip="QR Kod Yazdır"]').click();
-    cy.get('canvas').should('be.visible');
+    cy.get<HTMLCanvasElement>('canvas').should('be.visible').then($canvas => {
+      useLabelCamera($canvas[0].toDataURL('image/png'));
+    });
     const write = cy.stub();
     cy.window().then(win => {
       cy.stub(win, 'open').returns({document: {write,close: cy.stub()}});
@@ -95,18 +137,27 @@ describe('Kasa ve proje stok döngüsü', () => {
       expect(write.firstCall.args[0]).to.contain(qrCode).and.contain('window.print()');
     });
     cy.get('[aria-label="Kapat"]').filter(':visible').last().click();
-    cy.contains('Yeni Kasa Ekle').click();
-    cy.contains('button','Kamera').click();
-    cy.get('input[name=qrContent]').type(qrCode);
+    const confirm = cy.stub().onFirstCall().returns(false).onSecondCall().returns(true);
+    cy.on('window:confirm', confirm);
+    cy.contains('button','Kasa QR Tara').click();
+    cy.get('input[name=qrContent]').type(qrCode.toLowerCase());
     cy.contains('button', /^Tara$/).click();
-    cy.wait('@scan').its('response.statusCode').should('eq',200);
+    cy.wrap(confirm).should('have.been.calledOnce').then(() => {
+      expect(confirm.firstCall.args[0]).to.contain('Proje: ' + name).and.contain('3 × ' + item);
+    });
+    cy.get('@scan.all').should('have.length', 0);
+    checkStock(5);
+    cy.get('input[name=qrContent]').clear();
+    cy.contains('button', 'Kamerayı Başlat').click();
+    cy.wait('@scan', { requestTimeout: 15000 }).its('response.statusCode').should('eq',200);
     checkStock(2);
     cy.request({method:'POST',url:cases + '/process-qr',body:{qrCode},failOnStatusCode:false}).its('status').should('eq',409);
     cy.request({method:'DELETE',url:cases + '/' + id,failOnStatusCode:false}).its('status').should('eq',409);
-    cy.visit('/admin/cases/');
     row().should('contain','Çıkış Yapıldı').and('not.contain','Düzenle');
     cy.request('PUT', api + '/projects/' + project, {status:'COMPLETED'});
     checkStock(5);
+    cy.reload();
+    row().should('contain', 'Proje kapandı');
     cy.request({method:'POST',url:cases,body:{name,project,items:[{equipment,quantity:1}]},failOnStatusCode:false}).its('status').should('eq',400);
   });
 });

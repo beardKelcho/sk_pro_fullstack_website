@@ -123,7 +123,7 @@ export default function QRCodePrintModal({ isOpen, onClose, title, code, qrImage
               {qrImage ? (
                 <Image src={qrImage} alt="QR" fill unoptimized className="object-contain p-4" />
               ) : (
-                <QRCodeCanvas ref={canvasRef} value={code} size={224} level="H" className="w-full h-full object-contain" />
+                <QRCodeCanvas ref={canvasRef} value={code} size={224} level="H" marginSize={4} className="w-full h-full object-contain" />
               )}
             </div>
             {displayTitle && (

@@ -39,6 +39,10 @@ class MaintenanceService {
 
         const item = await Equipment.findById(data.equipment).session(session || null);
         if (!item) throw new AppError('Ekipman bulunamadı', 404);
+        if (item.sourceEquipment) throw new AppError('Bakım için ana stok kaydını seçin', 400);
+        if (data.status === 'IN_PROGRESS' && await Equipment.exists({ sourceEquipment: item._id }).session(session || null)) {
+            throw new AppError('Bakımdan önce projedeki adetleri iade edin', 400);
+        }
         if (data.status === 'IN_PROGRESS' && (item.status !== 'AVAILABLE' || item.currentProject)) throw new AppError('Bakıma başlamak için ekipman depoda müsait olmalıdır', 400);
         // 1. Create Maintenance
         const [maintenance] = await Maintenance.create([{
@@ -86,7 +90,7 @@ class MaintenanceService {
         if (data.equipment && data.equipment !== String(oldMaintenance.equipment)) throw new AppError('Bakımın ekipmanı değiştirilemez; yeni bakım kaydı oluşturun', 400);
         if (data.status === 'IN_PROGRESS' && oldMaintenance.status !== 'IN_PROGRESS') {
             const item = await Equipment.findById(oldMaintenance.equipment).session(session || null);
-            if (!item || item.status !== 'AVAILABLE' || item.currentProject) throw new AppError('Bakıma başlamak için ekipman depoda müsait olmalıdır', 400);
+            if (!item || item.status !== 'AVAILABLE' || item.currentProject || await Equipment.exists({ sourceEquipment: item._id }).session(session || null)) throw new AppError('Bakıma başlamak için ekipman depoda müsait olmalıdır', 400);
         }
         const updateData: Record<string, unknown> = { ...data };
         delete updateData.userId; // Don't save userId to maintenance doc

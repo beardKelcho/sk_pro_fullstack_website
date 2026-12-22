@@ -45,12 +45,10 @@ describe('Responsive Design Tests', () => {
 
       // Responsive menu test (mobil için)
       if (width < 768) {
-        cy.get('body').then(($body) => {
-          // Mobil menü butonu olabilir veya olmayabilir
-          const hasMenuButton = $body.find('button, [aria-label*="menu"], [aria-label*="Menu"]').length > 0;
-          // Test geçsin, sadece kontrol edelim
-          expect($body.length).to.be.greaterThan(0);
-        });
+        cy.get('button[aria-label="Menüyü aç"]').click();
+        cy.get('header nav:visible a').first().should('be.visible');
+        cy.get('button[aria-label="Menüyü kapat"]').click();
+        cy.get('header nav:visible').should('not.exist');
       }
     });
   });

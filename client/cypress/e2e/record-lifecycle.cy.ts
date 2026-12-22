@@ -92,15 +92,23 @@ describe('Gerçek müşteri ve görev kayıtları', () => {
       cy.intercept('POST', '**/api/comments').as('addComment');
       cy.intercept('DELETE', '**/api/comments/*').as('removeComment');
       cy.contains('button', 'Yorumlar').click();
-      cy.get('.ql-editor').click();
+      // Apply bold to a selection. Clicking an empty editor again while typing
+      // can reset Quill's cursor format before the first character is inserted.
+      cy.get('.ql-editor').type('Kablolar hazır{selectall}');
       cy.get('.ql-toolbar .ql-bold').click();
-      cy.get('.ql-editor').type('Kablolar hazır');
+      cy.contains('.ql-editor strong', 'Kablolar hazır').should('be.visible');
       cy.contains('button', 'Yorum Ekle').click();
-      cy.wait('@addComment').its('response.statusCode').should('eq', 201);
+      cy.wait('@addComment').then(({ request, response }) => {
+        expect(response?.statusCode).to.eq(201);
+        for (const html of [request.body.message, response?.body.comment.message]) {
+          const doc = new DOMParser().parseFromString(html, 'text/html');
+          expect(doc.querySelector('strong')?.textContent?.replace(/\u00a0/g, ' ')).to.eq('Kablolar hazır');
+        }
+      });
       cy.get('.ql-editor').should('have.text', '');
       cy.reload();
       cy.contains('button', 'Yorumlar').click();
-      cy.contains('strong', 'Kablolar hazır');
+      cy.contains('.rich-text-content strong', 'Kablolar hazır').scrollIntoView().should('be.visible');
       cy.get('[aria-label="Yorumu sil"]').click();
       cy.wait('@removeComment').its('response.statusCode').should('eq', 200);
       cy.visit('/admin/tasks/');

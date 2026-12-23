@@ -71,6 +71,8 @@ describe('Rol bazında işlem ve kayıt kontrolleri', () => {
         cy.get('form button[type=submit]').click();
         cy.wait('@updateClient').its('response.statusCode').should('eq', 200);
         cy.then(() => cy.request(api + '/clients/' + client)).its('body.name').should('eq', name + ' güncel');
+        cy.then(() => cy.visit('/admin/clients/edit/?id=' + client));
+        cy.get('#name').should('have.value', name + ' güncel');
       }
       cy.intercept('GET', '**/api/tasks?*').as('mine');
       cy.visit('/admin/tasks/?assignedToMe=true');
@@ -87,6 +89,8 @@ describe('Rol bazında işlem ve kayıt kontrolleri', () => {
         cy.get('form button[type=submit]').click();
         cy.wait('@save').its('response.statusCode').should('eq', 200);
         cy.then(() => cy.request(api + '/tasks/' + task)).its('body.task.title').should('eq', title + ' güncel');
+        cy.then(() => cy.visit('/admin/tasks/edit/?id=' + task));
+        cy.get('#title').should('have.value', title + ' güncel');
       }
       cy.then(() => cy.visit('/admin/tasks/add/?project=' + project));
       if (writer) cy.get('#relatedProject').should($select => expect($select.val()).to.eq(project));

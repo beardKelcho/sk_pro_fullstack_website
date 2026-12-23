@@ -1,4 +1,5 @@
 'use client';
+import { addressFields } from '@/utils/address';
 import { Suspense } from 'react';
 
 import React, { useState, useEffect } from 'react';
@@ -87,8 +88,9 @@ function EditUserContent() {
         if (user) {
           // Backend formatını frontend formatına dönüştür
           const role = mapBackendRoleToFrontend(user.role) as 'Admin' | 'Firma Sahibi' | 'Proje Yöneticisi' | 'Depo Sorumlusu' | 'Teknisyen';
-          setCity(user.city || '');
-          setDistrict(user.district || '');
+          const fields = addressFields(user);
+          setCity(fields.city);
+          setDistrict(fields.district);
           const status = user.isActive ? 'Aktif' : 'Pasif';
           
           setFormData({
@@ -98,7 +100,7 @@ function EditUserContent() {
             department: user.department || '',
             status: status,
             phone: user.phone || '',
-            address: user.address || '',
+            address: fields.address,
             bio: user.bio || '',
             skills: user.skills || [],
             emergencyContact: user.emergencyContact || '',
@@ -358,22 +360,8 @@ function EditUserContent() {
               <CityDistrictSelect
                 cityValue={city}
                 districtValue={district}
-                onCityChange={(value) => {
-                  setCity(value);
-                  // İl değiştiğinde adresi güncelle
-                  setFormData(prev => ({ 
-                    ...prev, 
-                    address: prev.address || '' 
-                  }));
-                }}
-                onDistrictChange={(value) => {
-                  setDistrict(value);
-                  // İlçe değiştiğinde adresi güncelle
-                  setFormData(prev => ({ 
-                    ...prev, 
-                    address: prev.address || '' 
-                  }));
-                }}
+                onCityChange={setCity}
+                onDistrictChange={setDistrict}
                 cityLabel="İl"
                 districtLabel="İlçe"
               />

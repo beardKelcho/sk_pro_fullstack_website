@@ -15,6 +15,76 @@ describe('Gerçek müşteri ve görev kayıtları', () => {
     if (cleanup) cy.request('DELETE', cleanup);
   });
 
+  it('iki müşteri ekranı arasında adresi, firma adını ve yetkilileri korur', () => {
+    const tag = Date.now();
+    const street = 'Test Sokak, No 9';
+    const name = 'Test ' + tag;
+    const person = 'input[placeholder="Ad Soyad"]';
+    const addContact = () => cy.contains('button', 'Kişi Ekle').click();
+    const select = (field: string, value: string) => {
+      cy.get('#' + field).click();
+      cy.contains('button', new RegExp('^' + value + '$')).click();
+      cy.get('#' + field).should('have.value', value);
+    };
+    cy.intercept('POST', '**/api/clients').as('add');
+    cy.intercept('PUT', '**/api/clients/*').as('update');
+    cy.visit('/admin/clients/add/');
+    cy.get('#name').type(name);
+    cy.get('#contactPerson').type('Ada Test');
+    cy.get('#email').type('contact-' + tag + '@example.com');
+    cy.get('#phone').type('5321234567');
+    cy.get('#address').type(street);
+    select('city', 'Bursa');
+    select('district', 'Nilüfer');
+    select('city', 'Bursa');
+    cy.get('#district').should('have.value', 'Nilüfer');
+    cy.get('#address').should('have.value', street);
+    addContact();
+    cy.get(person).type('Ece Test');
+    addContact();
+    cy.get('[title="Kişiyi Sil"]').last().click();
+    submit();
+    cy.wait('@add').then(({ response }) => {
+      expect(response?.statusCode).to.eq(201);
+      const id = response?.body._id;
+      const url = api + '/clients/' + id;
+      cleanup = url;
+      cy.request(url).its('body').should('include', { address: street, district: 'Nilüfer', city: 'Bursa' });
+      cy.visit('/admin/clients/edit/?id=' + id);
+      cy.get(person).should('have.length', 1).and('have.value', 'Ece Test');
+      cy.get('#name').clear().type(name + ' Yeni');
+      cy.get('[title="Kişiyi Sil"]').click();
+      addContact();
+      cy.get(person).type('Can Test');
+      submit();
+      cy.wait('@update').its('response.statusCode').should('eq', 200);
+      cy.visit('/admin/customers/edit/?id=' + id);
+      cy.get('#companyName').should('have.value', name + ' Yeni');
+      cy.get('#district').should('have.value', 'Nilüfer');
+      select('city', 'Ankara');
+      cy.get('#district').should('have.value', '');
+      select('district', 'Çankaya');
+      submit();
+      cy.wait('@update').its('response.statusCode').should('eq', 200);
+      cy.request(url).its('body').should('include', { address: street, district: 'Çankaya', city: 'Ankara' });
+      cy.visit('/admin/clients/edit/?id=' + id);
+      cy.get('#city').should('have.value', 'Ankara');
+      cy.get('#district').should('have.value', 'Çankaya');
+      cy.get('#address').should('have.value', street);
+      cy.get(person).should('have.length', 1).and('have.value', 'Can Test');
+      cy.visit('/admin/clients/view/?id=' + id);
+      cy.contains('span', /^Test Sokak, No 9, Çankaya, Ankara$/).should('be.visible');
+      cy.contains('main button', /^Notlar$/).click();
+      cy.contains('button', 'Not Ekle').click();
+      cy.get('#notes').type('Müşteri görüşmesi');
+      submit();
+      cy.wait('@update').its('response.statusCode').should('eq', 200);
+      cy.visit('/admin/clients/view/?id=' + id);
+      cy.contains('main button', /^Notlar$/).click();
+      cy.contains('p', 'Müşteri görüşmesi').should('be.visible');
+    });
+  });
+
   it('müşteri ekler, firma ve yetkiliyi ayrı ayrı değiştirir, kaydı siler', () => {
     const suffix = Date.now();
     const company = 'Prodüksiyon ' + suffix;

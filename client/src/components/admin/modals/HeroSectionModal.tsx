@@ -82,10 +82,11 @@ const HeroSectionModal: React.FC<HeroSectionModalProps> = ({ isOpen, onClose, in
     });
 
     const deleteMediaMutation = useMutation({
-        mutationFn: async (id: string) => {
+        mutationFn: async ({ id }: { id: string; url: string }) => {
             await axios.delete(`/media/${id}`);
         },
-        onSuccess: () => {
+        onSuccess: (_, { url }) => {
+            setFormData(prev => prev.videoUrl === url ? { ...prev, videoUrl: '' } : prev);
             toast.success('Video silindi');
             refetchMedia();
         },
@@ -121,10 +122,10 @@ const HeroSectionModal: React.FC<HeroSectionModalProps> = ({ isOpen, onClose, in
         setFormData(prev => ({ ...prev, videoUrl: url }));
     };
 
-    const handleDeleteMedia = async (e: React.MouseEvent, id: string) => {
+    const handleDeleteMedia = (e: React.MouseEvent, id: string, url: string) => {
         e.stopPropagation();
         if (window.confirm('Bu videoyu silmek istediğinize emin misiniz?')) {
-            deleteMediaMutation.mutate(id);
+            deleteMediaMutation.mutate({ id, url });
         }
     };
 
@@ -310,8 +311,9 @@ const HeroSectionModal: React.FC<HeroSectionModalProps> = ({ isOpen, onClose, in
 
                                                     {/* Delete Button */}
                                                     <button
-                                                        onClick={(e) => handleDeleteMedia(e, item._id)}
-                                                        className="absolute top-2 right-2 p-1.5 bg-red-600 text-white rounded-md opacity-0 group-hover:opacity-100 hover:bg-red-700 transition-all shadow-lg"
+                                                        onClick={(e) => handleDeleteMedia(e, item._id, item.url)}
+                                                        disabled={deleteMediaMutation.isPending}
+                                                        className="absolute top-2 right-2 p-1.5 bg-red-600 text-white rounded-md hover:bg-red-700 transition-all shadow-lg"
                                                         title="Videoyu Sil"
                                                     >
                                                         <Trash2 className="w-4 h-4" />
@@ -378,7 +380,7 @@ const HeroSectionModal: React.FC<HeroSectionModalProps> = ({ isOpen, onClose, in
                         </button>
                         <button
                             onClick={handleSubmit}
-                            disabled={mutation.isPending}
+                            disabled={mutation.isPending || deleteMediaMutation.isPending || isUploading}
                             className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors disabled:opacity-50"
                         >
                             {mutation.isPending ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}

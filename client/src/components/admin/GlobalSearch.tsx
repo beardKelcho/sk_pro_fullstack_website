@@ -55,7 +55,7 @@ export default function GlobalSearch({ isOpen, onClose }: GlobalSearchProps) {
 
   // Saved searches and history
   const { data: savedSearchesData } = useSavedSearches();
-  const { data: searchHistoryData } = useSearchHistory(10);
+  const { data: searchHistoryData, refetch: refreshHistory } = useSearchHistory(10);
   const createSavedSearch = useCreateSavedSearch();
   const deleteSavedSearch = useDeleteSavedSearch();
   const clearHistory = useClearSearchHistory();
@@ -75,7 +75,7 @@ export default function GlobalSearch({ isOpen, onClose }: GlobalSearchProps) {
   const { data: searchData, isLoading } = useQuery({
     queryKey: ['globalSearch', query],
     queryFn: () => globalSearch(query, 10),
-    enabled: query.length >= 2 && !showSuggestions,
+    enabled: isOpen && query.length >= 2 && !showSuggestions,
     staleTime: 30000,
   });
 
@@ -163,6 +163,7 @@ export default function GlobalSearch({ isOpen, onClose }: GlobalSearchProps) {
 
       if (result && result.success) {
         toast.success('Arama kaydedildi');
+        handleQueryChange('');
         setActiveTab('saved');
       } else {
         toast.error('Arama kaydedilemedi');
@@ -195,6 +196,8 @@ export default function GlobalSearch({ isOpen, onClose }: GlobalSearchProps) {
 
   const handleUseSavedSearch = (savedSearch: any) => {
     if (savedSearch.filters?.query) {
+      setShowSuggestions(false);
+      setSelectedIndex(-1);
       setQuery(savedSearch.filters.query);
       setResultTypeFilter('all');
       setActiveTab('search');
@@ -202,6 +205,8 @@ export default function GlobalSearch({ isOpen, onClose }: GlobalSearchProps) {
   };
 
   const handleUseHistory = (historyItem: any) => {
+    setShowSuggestions(false);
+    setSelectedIndex(-1);
     setQuery(historyItem.query);
     setResultTypeFilter('all');
     setActiveTab('search');
@@ -249,6 +254,7 @@ export default function GlobalSearch({ isOpen, onClose }: GlobalSearchProps) {
             <>
               <button
                 onClick={handleSaveSearch}
+                disabled={createSavedSearch.isPending || query.trim().length < 2}
                 className="ml-2 p-1 text-gray-400 hover:text-[#0066CC] dark:hover:text-primary-light transition-colors"
                 title="Aramayı kaydet"
                 aria-label="Aramayı kaydet"
@@ -295,7 +301,7 @@ export default function GlobalSearch({ isOpen, onClose }: GlobalSearchProps) {
               Kaydedilmiş ({savedSearches.length})
             </button>
             <button
-              onClick={() => setActiveTab('history')}
+              onClick={() => { setActiveTab('history'); void refreshHistory(); }}
               className={`flex-1 px-4 py-2 text-sm font-medium ${activeTab === 'history'
                 ? 'text-[#0066CC] dark:text-primary-light border-b-2 border-[#0066CC] dark:border-primary-light'
                 : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
@@ -317,26 +323,24 @@ export default function GlobalSearch({ isOpen, onClose }: GlobalSearchProps) {
                   </div>
                 ) : (
                   savedSearches.map((saved) => (
-                    <button
-                      key={saved._id}
-                      onClick={() => handleUseSavedSearch(saved)}
-                      className="w-full px-4 py-3 text-left hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors flex items-center justify-between group"
-                    >
-                      <div className="flex-1">
+                    <div key={saved._id} className="flex items-center hover:bg-gray-100 dark:hover:bg-gray-700">
+                      <button type="button" className="flex-1 px-4 py-3 text-left" onClick={() => handleUseSavedSearch(saved)}>
                         <div className="font-medium text-gray-900 dark:text-white">{saved.name}</div>
                         <div className="text-sm text-gray-500 dark:text-gray-400 mt-1">
                           {saved.resource !== 'All' ? saved.resource : 'Tüm Modüller'}
                         </div>
-                      </div>
+                      </button>
                       <button
+                        type="button"
+                        aria-label={`${saved.name} aramasını sil`}
                         onClick={(e) => handleDeleteSavedSearch(saved._id, e)}
-                        className="opacity-0 group-hover:opacity-100 p-1 text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 transition-opacity"
+                        className="mr-3 p-2 text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 transition-opacity"
                       >
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                         </svg>
                       </button>
-                    </button>
+                    </div>
                   ))
                 )}
               </div>

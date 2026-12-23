@@ -189,7 +189,7 @@ const ProjectsSectionModal: React.FC<ProjectsSectionModalProps> = ({ isOpen, onC
             } else if (mediaPickerFor === 'video') {
                 setFormData(prev => ({ ...prev, videoUrl: url }));
             } else if (mediaPickerFor === 'images') {
-                setFormData(prev => ({ ...prev, imageUrls: [...prev.imageUrls, url] }));
+                setFormData(prev => ({ ...prev, coverUrl: prev.coverUrl || url, imageUrls: [...new Set([...prev.imageUrls, url])] }));
             }
 
             setUploadFile(null);
@@ -220,11 +220,19 @@ const ProjectsSectionModal: React.FC<ProjectsSectionModalProps> = ({ isOpen, onC
     const confirmImageSelection = () => {
         setFormData(prev => ({
             ...prev,
-            imageUrls: [...prev.imageUrls, ...selectedImages],
+            imageUrls: [...new Set([...prev.imageUrls, ...selectedImages])],
             coverUrl: prev.coverUrl || selectedImages[0] || '' // Auto-set cover to first image
         }));
         setSelectedImages([]);
         setMediaPickerFor(null);
+    };
+
+    const removeImage = (index: number) => {
+        setFormData(prev => {
+            const imageUrls = prev.imageUrls.filter((_, i) => i !== index);
+            const removedCover = prev.imageUrls[index] === prev.coverUrl;
+            return { ...prev, imageUrls, coverUrl: removedCover ? imageUrls[0] || '' : prev.coverUrl };
+        });
     };
 
     const handleEditProject = (project: any) => {
@@ -235,7 +243,9 @@ const ProjectsSectionModal: React.FC<ProjectsSectionModalProps> = ({ isOpen, onC
             category: project.category,
             description: project.description || '',
             coverUrl: project.coverUrl || '',
-            imageUrls: project.imageUrls || [],
+            imageUrls: project.type !== 'video' && project.coverUrl
+                ? [...new Set<string>([project.coverUrl, ...(project.imageUrls || [])])]
+                : project.imageUrls || [],
             videoUrl: project.videoUrl || '',
             order: project.order || 0,
             isActive: project.isActive !== undefined ? project.isActive : true,
@@ -502,11 +512,9 @@ const ProjectsSectionModal: React.FC<ProjectsSectionModalProps> = ({ isOpen, onC
                                                         <NextImage src={url} alt={`Resim ${idx + 1}`} fill sizes="(max-width: 768px) 100vw, 300px" className="object-cover rounded-lg" />
                                                         <button
                                                             type="button"
-                                                            onClick={() => setFormData(prev => ({
-                                                                ...prev,
-                                                                imageUrls: prev.imageUrls.filter((_, i) => i !== idx)
-                                                            }))}
-                                                            className="absolute top-2 right-2 p-1 bg-red-600 hover:bg-red-700 text-white rounded opacity-0 group-hover:opacity-100 transition-opacity"
+                                                            aria-label={`Resim ${idx + 1} kaldır`}
+                                                            onClick={() => removeImage(idx)}
+                                                            className="absolute top-2 right-2 p-1 bg-red-600 hover:bg-red-700 text-white rounded"
                                                         >
                                                             <X className="w-4 h-4" />
                                                         </button>
@@ -546,7 +554,7 @@ const ProjectsSectionModal: React.FC<ProjectsSectionModalProps> = ({ isOpen, onC
                                     {formData.videoUrl ? (
                                         <div className="relative group">
                                             <video src={formData.videoUrl} className="w-full h-64 object-cover rounded-lg" />
-                                            <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2 rounded-lg">
+                                            <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity flex items-center justify-center gap-2 rounded-lg">
                                                 <button
                                                     type="button"
                                                     onClick={() => { setMediaPickerFor('video'); setMediaTab('library'); }}
@@ -692,7 +700,7 @@ const ProjectsSectionModal: React.FC<ProjectsSectionModalProps> = ({ isOpen, onC
                                                         ) : (
                                                             <video src={item.url} className="w-full h-full object-cover" title={item.name || 'Video'} />
                                                         )}
-                                                        <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                                                        <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity flex items-center justify-center">
                                                             <span className="text-white text-sm font-medium">
                                                                 {mediaPickerFor === 'images' && selectedImages.includes(item.url) ? '✓ Seçildi' : 'Seç'}
                                                             </span>

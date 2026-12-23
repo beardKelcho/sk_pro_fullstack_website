@@ -82,6 +82,123 @@ describe('Gerçek stok hareketleri', () => {
     cy.visit('/admin/inventory/');
   }
 
+  it('dosya seçimini geri alır, stoğu bir kez içe aktarır ve üç dosya türünü indirir', () => {
+    const name = 'Import ' + tag;
+    const file = () => cy.get('input[type=file]').selectFile({
+      contents: Cypress.Buffer.from(JSON.stringify([{ name, category, location: warehouse, quantity: 9 }])),
+      fileName: 'stock.json', mimeType: 'application/json',
+    });
+    cy.intercept('POST', '**/api/import').as('import');
+    cy.get('[data-testid="inventory-import-trigger"]').click();
+    file();
+    cy.get('[aria-label="Seçilen dosyayı kaldır"]').click();
+    cy.get('input[type=file]').should('have.value', '');
+    file();
+    cy.contains('button', 'Import Et').click();
+    cy.wait('@import').its('response.body.result').should('include', { success: 1, failed: 0 });
+    cy.reload();
+    cy.request(stock + '/items?category=' + category).then(({ body }) => {
+      expect(body.data).to.have.length(1);
+      const id = body.data[0]._id;
+      created.add(id);
+      row(id).should('contain', name).and('contain', '9 Adet');
+      cy.visit('/admin/export/');
+      for (const format of ['excel', 'pdf', 'json']) {
+        cy.intercept('GET', '**/api/export?type=inventory&format=' + format).as('download' + format);
+        cy.get('[data-testid="export-menu-trigger-inventory"]').click();
+        cy.get('[data-testid="export-option-inventory-' + format + '"]').click();
+        cy.wait('@download' + format).its('response.statusCode').should('eq', 200);
+        const path = 'cypress/downloads/equipment-export.' + (format === 'excel' ? 'xlsx' : format);
+        if (format === 'json') {
+          cy.readFile(path).should(items => {
+            expect(items.find((item: { _id: string }) => item._id === id)).to.include({ name, quantity: 9 });
+          });
+        } else {
+          const magic = format === 'excel' ? 'PK' : '%PDF';
+          cy.readFile(path, null).should(bytes => {
+            expect(bytes.slice(0, magic.length).toString()).to.eq(magic);
+          });
+        }
+      }
+    });
+  });
+
+  it('kategori eklerken taslağı, takip tipi seçiminde adedi ve iptalde parçayı korur', () => {
+    const name = 'Bilgisayar ' + tag;
+    const edit = (id: string) => cy.get('[data-testid="inventory-edit-' + id + '"]').click();
+    const amount = () => cy.get('form input[type=number]').first();
+    const part = () => cy.get('input[placeholder^="Parça Adı"]');
+    cy.intercept('POST', '**/api/inventory/categories').as('createCategory');
+    cy.get('[data-testid="inventory-add-trigger"]').click();
+    cy.get('form input[type=text]').first().type(name);
+    amount().clear().type('6');
+    cy.contains('form button', 'Adetli').click();
+    amount().should('have.value', '6');
+    cy.contains('form button', 'Seri No').click();
+    cy.contains('form button', 'Adetli').click();
+    amount().should('have.value', '6');
+    cy.get('form button[title="Yeni Kategori Ekle"]').click();
+    cy.get('input[placeholder="Yeni kategori adı"]').type('PC ' + tag).next('button').click();
+    cy.wait('@createCategory').then(({response}) => {
+      expect(response?.statusCode).to.eq(201);
+      const newCategory = response?.body.data._id;
+      cy.get('form select').first().should('have.value', newCategory);
+      cy.get('form input[type=text]').first().should('have.value', name);
+      cy.get('#systemBuilderToggle').should('be.checked');
+      for (const value of ['CPU deneme', 'Çıkarılacak']) {
+        cy.get('input[placeholder^="Bileşen Adı"]').type(value);
+        cy.contains('form button', /^Ekle$/).click();
+      }
+      cy.contains('span', 'Çıkarılacak').parent().next('button').click();
+      cy.get('form select[aria-label="Konum"]').select(warehouse);
+      save();
+      cy.wait('@createStock').then(({ response: item }) => {
+        expect(item?.statusCode).to.eq(201);
+        const id = item?.body.data._id;
+        created.add(id);
+        cy.reload();
+        edit(id);
+        cy.get('form select').first().should('have.value', newCategory);
+        cy.contains('form button', 'Seri No').should('be.disabled');
+        amount().should('have.value', '6');
+        part().should('have.length', 1).and('have.value', 'CPU deneme');
+        cy.get('form button[title="Sil"]').click();
+        cy.contains('button', 'Parça Ekle').click();
+        part().type('GPU');
+        cy.get('input[placeholder^="Tür"]').type('GPU');
+        save();
+        cy.wait('@updateStock').its('response.statusCode').should('eq', 200);
+        cy.reload();
+        edit(id);
+        part().should('have.value', 'GPU').clear().type('Vazgeç');
+        cy.contains('form button', 'İptal').click();
+        edit(id);
+        part().should('have.value', 'GPU');
+        cy.get('form button[title="Sil"]').click();
+        cy.get('form button[title="Yeni Kategori Ekle"]').click();
+        cy.get('form button[type=submit]').should('be.disabled');
+        cy.get('input[placeholder="Yeni kategori adı"]').type('Yeni ' + tag).next('button').click();
+        cy.wait('@createCategory').then(({ response: second }) => {
+          const secondId = second?.body.data._id;
+          cy.get('form select').first().should('have.value', secondId);
+          save();
+          cy.wait('@updateStock').its('response.statusCode').should('eq', 200);
+          cy.reload();
+          edit(id);
+          cy.get('form select').first().should('have.value', secondId).select(category);
+          save();
+          cy.wait('@updateStock').its('response.statusCode').should('eq', 200);
+          cy.request('DELETE', stock + '/categories/' + secondId);
+        });
+        cy.reload();
+        edit(id);
+        part().should('not.exist');
+        getItem(id).should('include', { name, quantity: 6 }).its('subComponents').should('have.length', 0);
+        cy.request('DELETE', stock + '/categories/' + newCategory);
+      });
+    });
+  });
+
   it('ekler, düzenler, sayfayı yeniler, silmeyi iptal eder ve onaylayınca gerçekten siler', () => {
     add('Kablo ' + tag, 10).then(id => {
       cy.reload();

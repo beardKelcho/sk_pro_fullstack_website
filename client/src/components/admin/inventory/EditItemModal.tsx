@@ -62,7 +62,7 @@ const EditItemModal: React.FC<EditItemModalProps> = ({ isOpen, onClose, onSucces
     }, [isOpen, item]);
 
     const handleCreateCategory = async () => {
-        if (!newCatName.trim()) return;
+        if (savingCat || !newCatName.trim()) return;
         setSavingCat(true);
         try {
             const res = await inventoryService.createCategory({ name: newCatName.trim() });
@@ -83,11 +83,13 @@ const EditItemModal: React.FC<EditItemModalProps> = ({ isOpen, onClose, onSucces
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!item) return;
+        if (!item || loading || showNewCat) return;
         setLoading(true);
         try {
+            const bulkSerial = item.trackingType === 'SERIALIZED' ? '' : item.serialNumber;
             await inventoryService.updateItem(item._id, {
                 ...formData,
+                serialNumber: formData.trackingType === 'SERIALIZED' ? formData.serialNumber : bulkSerial,
                 ...(location && item.status !== 'IN_USE' ? { location } : {}),
             } as Partial<InventoryItem>);
             toast.success('Ürün başarıyla güncellendi');
@@ -228,7 +230,7 @@ const EditItemModal: React.FC<EditItemModalProps> = ({ isOpen, onClose, onSucces
                                         ? 'bg-white dark:bg-gray-600 text-blue-600 dark:text-white shadow-sm'
                                         : 'text-gray-500 dark:text-gray-400'}`}
                                     disabled={item?.status === 'IN_USE'}
-                                    onClick={() => setFormData({ ...formData, trackingType: 'BULK', serialNumber: '' })}
+                                    onClick={() => setFormData({ ...formData, trackingType: 'BULK' })}
                                 >
                                     Adetli (Bulk)
                                 </button>
@@ -237,12 +239,17 @@ const EditItemModal: React.FC<EditItemModalProps> = ({ isOpen, onClose, onSucces
                                     className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${formData.trackingType === 'SERIALIZED'
                                         ? 'bg-white dark:bg-gray-600 text-blue-600 dark:text-white shadow-sm'
                                         : 'text-gray-500 dark:text-gray-400'}`}
-                                    disabled={item?.status === 'IN_USE'}
-                                    onClick={() => setFormData({ ...formData, trackingType: 'SERIALIZED', quantity: 1 })}
+                                    disabled={item?.status === 'IN_USE' || formData.quantity !== 1}
+                                    onClick={() => setFormData({ ...formData, trackingType: 'SERIALIZED' })}
                                 >
                                     Seri No (Serialized)
                                 </button>
                             </div>
+                            {formData.quantity !== 1 && (
+                                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                                    Seri numarası yalnızca tek adet için kullanılabilir.
+                                </p>
+                            )}
                         </div>
 
                         {/* Dynamic: Serial Number or Quantity */}
@@ -331,7 +338,7 @@ const EditItemModal: React.FC<EditItemModalProps> = ({ isOpen, onClose, onSucces
                                                     value={comp.name}
                                                     onChange={(e) => {
                                                         const newComps = [...formData.subComponents];
-                                                        newComps[index].name = e.target.value;
+                                                        newComps[index] = { ...newComps[index], name: e.target.value };
                                                         setFormData({ ...formData, subComponents: newComps });
                                                     }}
                                                 />
@@ -342,7 +349,7 @@ const EditItemModal: React.FC<EditItemModalProps> = ({ isOpen, onClose, onSucces
                                                     value={comp.type}
                                                     onChange={(e) => {
                                                         const newComps = [...formData.subComponents];
-                                                        newComps[index].type = e.target.value;
+                                                        newComps[index] = { ...newComps[index], type: e.target.value };
                                                         setFormData({ ...formData, subComponents: newComps });
                                                     }}
                                                 />
@@ -353,7 +360,7 @@ const EditItemModal: React.FC<EditItemModalProps> = ({ isOpen, onClose, onSucces
                                                     value={comp.serialNumber || ''}
                                                     onChange={(e) => {
                                                         const newComps = [...formData.subComponents];
-                                                        newComps[index].serialNumber = e.target.value;
+                                                        newComps[index] = { ...newComps[index], serialNumber: e.target.value };
                                                         setFormData({ ...formData, subComponents: newComps });
                                                     }}
                                                 />
@@ -387,7 +394,7 @@ const EditItemModal: React.FC<EditItemModalProps> = ({ isOpen, onClose, onSucces
                             </button>
                             <button
                                 type="submit"
-                                disabled={loading}
+                                disabled={loading || showNewCat}
                                 className="flex items-center gap-2 px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg disabled:opacity-50"
                             >
                                 {loading ? <><Loader2 className="w-4 h-4 animate-spin" /> Güncelleniyor...</> : 'Kaydet'}

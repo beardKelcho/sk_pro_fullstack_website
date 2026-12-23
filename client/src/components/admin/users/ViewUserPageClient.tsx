@@ -1,4 +1,5 @@
 'use client';
+import { formatAddress } from '@/utils/address';
 import { usePermission } from '@/hooks/usePermission';
 
 import { Suspense } from 'react';
@@ -146,7 +147,7 @@ function ViewUserContent() {
           status: (userData.isActive ? 'Aktif' : 'Pasif') as 'Aktif' | 'Pasif',
           avatar: userData.name?.substring(0, 2).toUpperCase() || '',
           phone: userData.phone,
-          address: [userData.address, userData.district, userData.city].filter(Boolean).join(', '),
+          address: formatAddress(userData),
           bio: userData.bio,
           skills: userData.skills,
           emergencyContact: userData.emergencyContact,

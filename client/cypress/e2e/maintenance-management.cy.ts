@@ -26,7 +26,10 @@ describe('Bakım yaşam döngüsü', () => {
     cy.get('#startDate').clear().type('2026-12-15'); cy.get('#description').type('E2E bakım kontrolü');
     cy.get('#endDate').type('2026-12-16');
     cy.get('#nextMaintenanceDate').type('2028-01-10');
-    cy.get('input[placeholder="Parça adı ve detayı"]').type('Fan{enter}');
+    const partInput = () => cy.get('input[placeholder="Parça adı ve detayı"]');
+    partInput().type('Yedek').next('button').click();
+    cy.get('[aria-label="Yedek parçasını kaldır"]').click();
+    partInput().type('Fan').next('button').click();
     cy.intercept('POST', '**/api/maintenance').as('create'); cy.get('button[type="submit"]').click();
     cy.wait('@create').then(r => { expect(r.response?.statusCode).to.eq(201); maintenanceId = r.response?.body.maintenance._id; });
     cy.contains('tr', 'E2E bakım kontrolü').should('be.visible');
@@ -37,6 +40,7 @@ describe('Bakım yaşam döngüsü', () => {
     cy.contains('tr', 'E2E bakım kontrolü').contains('Görüntüle').click();
     cy.contains('h1', 'Bakım detayı').should('be.visible');
     cy.reload();
+    cy.contains('dd', 'Yedek').should('not.exist');
     cy.contains('dd', 'Fan').should('be.visible');
     cy.contains('dd', '10.01.2028').should('be.visible');
     cy.contains('a', 'Düzenle').click();
@@ -44,7 +48,7 @@ describe('Bakım yaşam döngüsü', () => {
     cy.get('#endDate').should('have.value', '2026-12-16');
     cy.get('#nextMaintenanceDate').should('have.value', '2028-01-10').clear();
     cy.get('button[aria-label="Fan parçasını kaldır"]').click();
-    cy.get('input[placeholder="Parça adı ve detayı"]').type('Sigorta{enter}');
+    partInput().type('Sigorta').next('button').click();
     cy.get('#status').select('Devam Ediyor'); cy.intercept('PUT', '**/api/maintenance/*').as('update'); cy.get('button[type="submit"]').click();
     cy.wait('@update').its('response.statusCode').should('eq', 200);
     cy.request(`${api}/inventory/items/${equipmentId}`).its('body.data.status').should('eq', 'MAINTENANCE');

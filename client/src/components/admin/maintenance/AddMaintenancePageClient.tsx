@@ -464,6 +464,7 @@ export default function AddMaintenance() {
                       {part}
                       <button
                         type="button"
+                        aria-label={`${part} parçasını kaldır`}
                         onClick={() => handleRemovePart(part)}
                         className="ml-1.5 text-gray-500 dark:text-gray-400 hover:text-red-500 dark:hover:text-red-400"
                       >

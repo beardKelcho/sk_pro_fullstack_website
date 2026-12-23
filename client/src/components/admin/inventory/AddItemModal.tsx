@@ -71,8 +71,8 @@ const AddItemModal: React.FC<AddItemModalProps> = ({ isOpen, onClose, onSuccess,
         if (isOpen) {
             setFormData({
                 name: '',
-                category: categories[0]?._id || '',
-                location: locations[0]?._id || '',
+                category: '',
+                location: '',
                 trackingType: 'BULK',
                 quantity: 1,
                 serialNumber: '',
@@ -83,14 +83,25 @@ const AddItemModal: React.FC<AddItemModalProps> = ({ isOpen, onClose, onSuccess,
                 subComponents: []
             });
             setSubComponent({ name: '', type: 'GPU', serialNumber: '', specs: '' });
+            setNewWarehouse(null);
             setIsSystemBuilderActive(false);
             setShowNewCat(false);
             setNewCatName('');
         }
+    }, [isOpen]);
+
+    // Options can arrive after typing has started.
+    useEffect(() => {
+        if (!isOpen) return;
+        setFormData(prev => ({
+            ...prev,
+            category: prev.category || categories[0]?._id || '',
+            location: prev.location || locations[0]?._id || '',
+        }));
     }, [isOpen, categories, locations]);
 
     const handleCreateCategory = async () => {
-        if (!newCatName.trim()) return;
+        if (savingCat || !newCatName.trim()) return;
         setSavingCat(true);
         try {
             const res = await inventoryService.createCategory({ name: newCatName.trim() });
@@ -139,7 +150,11 @@ const AddItemModal: React.FC<AddItemModalProps> = ({ isOpen, onClose, onSuccess,
         if (loading || showNewCat || newWarehouse !== null) return;
         setLoading(true);
         try {
-            await inventoryService.createItem(formData as any);
+            await inventoryService.createItem({
+                ...formData,
+                quantity: formData.trackingType === 'SERIALIZED' ? 1 : formData.quantity,
+                serialNumber: formData.trackingType === 'SERIALIZED' ? formData.serialNumber : '',
+            } as any);
             toast.success('Ürün başarıyla eklendi');
             onSuccess();
             onClose();
@@ -300,7 +315,7 @@ const AddItemModal: React.FC<AddItemModalProps> = ({ isOpen, onClose, onSuccess,
                                             ? 'bg-white dark:bg-gray-600 text-blue-600 dark:text-white shadow-sm'
                                             : 'text-gray-500 dark:text-gray-400'
                                             }`}
-                                        onClick={() => setFormData({ ...formData, trackingType: 'BULK', quantity: 1, serialNumber: '' })}
+                                        onClick={() => setFormData({ ...formData, trackingType: 'BULK' })}
                                     >
                                         Adetli (Bulk)
                                     </button>
@@ -310,7 +325,7 @@ const AddItemModal: React.FC<AddItemModalProps> = ({ isOpen, onClose, onSuccess,
                                             ? 'bg-white dark:bg-gray-600 text-blue-600 dark:text-white shadow-sm'
                                             : 'text-gray-500 dark:text-gray-400'
                                             }`}
-                                        onClick={() => setFormData({ ...formData, trackingType: 'SERIALIZED', quantity: 1 })}
+                                        onClick={() => setFormData({ ...formData, trackingType: 'SERIALIZED' })}
                                     >
                                         Seri No (Serialized)
                                     </button>

@@ -1,4 +1,5 @@
 'use client';
+import { formatAddress } from '@/utils/address';
 import { usePermission } from '@/hooks/usePermission';
 
 import { projectDate } from '@/utils/projectDates';
@@ -67,7 +68,7 @@ function ViewClientContent() {
           contactPerson: clientData.contactPerson || clientData.name,
           email: clientData.email || '',
           phone: clientData.phone || '',
-          address: clientData.address || '',
+          address: formatAddress(clientData),
           industry: clientData.industry || 'Diğer',
           projectCount: clientData.projectCount || 0,
           status: (clientData.status === 'Inactive' || clientData.status === 'Pasif' ? 'Inactive' : 'Active') as 'Active' | 'Inactive',

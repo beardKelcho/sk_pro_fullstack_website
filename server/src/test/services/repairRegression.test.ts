@@ -58,9 +58,30 @@ test('customer fields survive create/update and real project count is returned',
   const client = created.json.mock.calls[0][0];
   expect(client.status).toBe('Inactive'); expect(client.company).toBe('Şirket Ltd'); expect(client.id).toBe(String(client._id));
   await Project.create({ name: 'Proje', client: client._id });
-  await invoke(updateClient, { notes: 'Yeni not', status: 'Active', taxNumber: '456' }, { id: String(client._id) });
+  await invoke(updateClient, { address: 'Merkez, No 5', district: 'Nilüfer', city: 'Bursa', notes: 'Yeni not', status: 'Active', taxNumber: '456' }, { id: String(client._id) });
+  const table = await getDataByType('clients');
+  const rows = parseCSV((await renderTable(table, 'csv')).content.toString());
+  expect(rows[0]).toMatchObject({ Adres: 'Merkez, No 5', İlçe: 'Nilüfer', İl: 'Bursa' });
   const listed = await invoke(getClients);
   expect(listed.json.mock.calls[0][0].clients[0]).toMatchObject({ projectCount: 1, notes: 'Yeni not', industry: 'Medya', status: 'Active', taxNumber: '456' });
+});
+
+test('media cannot be removed while a site section or project still uses it', async () => {
+  const { deleteMedia } = await import('../../controllers/media.controller');
+  const { default: Media } = await import('../../models/Media');
+  const { SiteContent } = await import('../../models/SiteContent');
+  const { default: ShowcaseProject } = await import('../../models/ShowcaseProject');
+  const media = await Media.create({ name: 'Yerel', url: '/local.mp4', type: 'video' });
+  const remove = () => invoke(deleteMedia, {}, { id: String(media._id) });
+  const hero = await SiteContent.create({ section: 'hero', data: { videoUrl: media.url } });
+  expect((await remove()).status).toHaveBeenCalledWith(409);
+  await hero.deleteOne();
+  const project = await ShowcaseProject.create({ title: 'Test', type: 'video', videoUrl: media.url });
+  expect((await remove()).status).toHaveBeenCalledWith(409);
+  expect(await Media.findById(media._id)).not.toBeNull();
+  await project.deleteOne();
+  expect((await remove()).status).toHaveBeenCalledWith(200);
+  expect(await Media.findById(media._id)).toBeNull();
 });
 
 async function stockFixture() {

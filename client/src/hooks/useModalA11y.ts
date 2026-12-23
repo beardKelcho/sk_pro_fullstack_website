@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 const getFocusable = (root: HTMLElement): HTMLElement[] => {
   const selector = [
@@ -22,6 +22,13 @@ type UseModalA11yArgs = {
 };
 
 export const useModalA11y = ({ isOpen, onClose, dialogRef, initialFocusRef }: UseModalA11yArgs) => {
+  // Inline close callbacks change while typing. Keep Escape current without
+  // restoring and reassigning focus on every render.
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  }, [onClose]);
+
   useEffect(() => {
     if (!isOpen) return;
 
@@ -39,7 +46,7 @@ export const useModalA11y = ({ isOpen, onClose, dialogRef, initialFocusRef }: Us
       if (!isOpen) return;
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        closeRef.current();
         return;
       }
       if (e.key !== 'Tab') return;
@@ -74,6 +81,6 @@ export const useModalA11y = ({ isOpen, onClose, dialogRef, initialFocusRef }: Us
       document.body.style.overflow = prevOverflow;
       prevActive?.focus?.();
     };
-  }, [isOpen, onClose, dialogRef, initialFocusRef]);
+  }, [isOpen, dialogRef, initialFocusRef]);
 };
 

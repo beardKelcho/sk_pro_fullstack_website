@@ -8,7 +8,9 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { FormError } from '@/types/form';
 import { toast } from 'react-toastify';
 import logger from '@/utils/logger';
+import { addressFields } from '@/utils/address';
 
+const CityDistrictSelect = dynamic(() => import('@/components/ui/CityDistrictSelect'), { ssr: false });
 const PhoneInput = dynamic(() => import('@/components/ui/PhoneInput'), {
   ssr: false,
   loading: () => <div className="h-[42px] rounded-lg bg-gray-100 dark:bg-gray-800 animate-pulse" />,
@@ -19,6 +21,7 @@ interface Client {
   _id: string; // Backend uses _id
   id?: string;
   name: string;
+  companyName?: string;
   contactPerson: string; // Legacy field
   email: string;
   phone: string;
@@ -75,6 +78,9 @@ function EditClientContent() {
   const searchParams = useSearchParams();
   const clientId = (searchParams.get('id') as string);
 
+  const [city, setCity] = useState('');
+  const [district, setDistrict] = useState('');
+
   // Form durumu
   const [formData, setFormData] = useState<ClientForm>({
     name: '',
@@ -112,6 +118,9 @@ function EditClientContent() {
         // It matches `Customer` interface.
 
         const contacts = data.contacts || [];
+        const fields = addressFields(data);
+        setCity(fields.city);
+        setDistrict(fields.district);
 
         setClient(data as any); // Cast to matches local Client interface if needed
         setFormData({
@@ -119,7 +128,7 @@ function EditClientContent() {
           contactPerson: data.contactPerson || '', // Assuming backend has this or map from first contact
           email: data.email || '',
           phone: data.phone || '',
-          address: data.address || '',
+          address: fields.address,
           industry: data.industry || 'Etkinlik Organizasyonu',
           status: (data.status as any) || 'Active',
           notes: data.notes || '',
@@ -214,6 +223,8 @@ function EditClientContent() {
         email: formData.email,
         phone: formData.phone,
         address: formData.address,
+        city, district,
+        ...(!client?.companyName || client.companyName === client.name ? { companyName: formData.name } : {}),
         industry: formData.industry,
         status: formData.status,
         notes: formData.notes,
@@ -374,6 +385,8 @@ function EditClientContent() {
                   <div>
                     <h2 className="text-lg font-semibold text-gray-800 dark:text-white mb-4">Ek Bilgiler</h2>
                     <div className="space-y-6">
+
+                      <CityDistrictSelect cityValue={city} districtValue={district} onCityChange={setCity} onDistrictChange={setDistrict} />
 
                       {/* Detaylı Adres */}
                       <div>

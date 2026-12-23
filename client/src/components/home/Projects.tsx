@@ -201,7 +201,7 @@ const Projects: React.FC<ProjectsProps> = ({ initialProjects = [] }) => {
                                                     }
 
                                                     setLightbox({
-                                                        images: project.imageUrls || [project.coverUrl || ''],
+                                                        images: project.imageUrls?.length ? project.imageUrls : [project.coverUrl || ''],
                                                         currentIndex: 0,
                                                         title: project.title
                                                     });

@@ -34,6 +34,10 @@ describe('Gerçek proje kaydı', { scrollBehavior: 'center' }, () => {
     cy.get('#startDate').clear().type('2027-12-16');
     cy.get('#endDate').clear().type('2027-12-23');
     cy.get('#budget').type('12500');
+    cy.contains('button', 'Ekip Seç').click();
+    cy.contains('label', 'Test Sahibi').find('input[type=checkbox]').check();
+    cy.contains('main span:has(button)', 'Test Sahibi').find('button').click();
+    cy.contains('label', 'Test Sahibi').find('input[type=checkbox]').should('not.be.checked');
     cy.get('#notes').type('İlk kayıt');
     cy.get('#description').type('Kısa');
     cy.get('[data-testid="project-submit"]').click();
@@ -44,6 +48,7 @@ describe('Gerçek proje kaydı', { scrollBehavior: 'center' }, () => {
       expect(response?.statusCode).to.eq(201);
       projectId = response?.body.project._id;
       const url = api + '/projects/' + projectId;
+      cy.request(url).its('body.project.team').should('be.empty');
       cy.request(url).its('body.project').should('include', {
         name: title, contactPerson: 'Ece Test', budget: 12500, notes: 'İlk kayıt',
       });
@@ -59,6 +64,40 @@ describe('Gerçek proje kaydı', { scrollBehavior: 'center' }, () => {
       cy.get('form button[type=submit]').click();
       cy.wait('@editProject').its('response.statusCode').should('eq', 200);
       cy.request(url).its('body.project').should('include', { budget: 15800, notes: 'Yeni not', description: 'Canlı yayın projesi' });
+      const task = 'Hazırlık ' + tag;
+      const openTasks = () => {
+        cy.visit('/admin/projects/view/?id=' + projectId);
+        cy.contains('main button', /^Görevler$/).click();
+        cy.contains('h3', 'Proje Görevleri').should('exist');
+      };
+      cy.intercept('POST', '**/api/tasks').as('newTask');
+      cy.intercept('DELETE', '**/api/tasks/*').as('removeTask');
+      openTasks();
+      cy.contains('button', 'Görev Ekle').click();
+      cy.get('#relatedProject').should('have.value', projectId);
+      cy.get('#title').type(task);
+      cy.get('#description').type('Test görevi');
+      cy.get('#assignedTo').select(userId);
+      cy.get('#dueDate').clear().type('2027-12-17');
+      cy.get('[data-testid="task-submit"]').click();
+      cy.wait('@newTask').then(({ response: added }) => {
+        expect(added?.statusCode).to.eq(201);
+        const taskUrl = api + '/tasks/' + added?.body.task._id;
+        cy.request(taskUrl).its('body.task.project._id').should('eq', projectId);
+        openTasks();
+        let confirm = false;
+        const remove = () => cy.contains('tr', task).contains('button', 'Sil').click();
+        const answer = () => confirm;
+        cy.on('window:confirm', answer);
+        remove();
+        cy.request(taskUrl).its('body.task.title').should('eq', task);
+        cy.then(() => { confirm = true; });
+        remove();
+        cy.wait('@removeTask').its('response.statusCode').should('eq', 200);
+        cy.request({ url: taskUrl, failOnStatusCode: false }).its('status').should('eq', 404);
+        openTasks();
+        cy.contains('tr', task).should('not.exist');
+      });
       cy.visit('/admin/projects/view/?id=' + projectId);
       cy.contains('button', /^Notlar$/).click();
       cy.get('#note').type('   ');

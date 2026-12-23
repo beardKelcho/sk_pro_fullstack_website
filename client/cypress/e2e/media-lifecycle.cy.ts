@@ -3,6 +3,43 @@ describe('Kalıcı dosya ve galeri işlemleri', () => {
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
   beforeEach(() => cy.loginAsAdmin());
 
+  it('proje galerisinde toplu silmeyi iptal eder, sonra yalnız seçilenleri siler', () => {
+    const tag = Date.now();
+    const names = [1, 2, 3].map(n => 'galeri-' + tag + '-' + n + '.png');
+    const checkbox = (name: string) => cy.contains('p', name).parent().parent().find('input[type=checkbox]');
+    cy.intercept('POST', '**/api/site-images').as('upload');
+    cy.intercept('DELETE', '**/api/site-images/bulk/delete').as('bulk');
+    cy.visit('/admin/project-gallery/');
+    cy.contains('button', 'Görsel Ekle').click();
+    cy.get('input[type=file]').selectFile(names.map(fileName => ({
+      contents: Cypress.Buffer.from(png, 'base64'), fileName, mimeType: 'image/png'
+    })), { force: true });
+    cy.contains('button', '3 Görseli Yükle').click();
+    names.forEach(() => cy.wait('@upload').its('response.statusCode').should('eq', 201));
+    cy.reload();
+    checkbox(names[0]).check();
+    checkbox(names[1]).check();
+    let confirm = false;
+    cy.on('window:confirm', () => confirm);
+    cy.contains('button', 'Seçili Görselleri Sil (2)').click();
+    cy.reload();
+    names.forEach(name => checkbox(name).should('not.be.checked'));
+    cy.then(() => { confirm = true; });
+    checkbox(names[0]).check();
+    checkbox(names[1]).check();
+    cy.contains('button', 'Seçili 2 Görseli Sil').click();
+    cy.wait('@bulk').its('response.statusCode').should('eq', 200);
+    cy.reload();
+    checkbox(names[2]).check();
+    cy.contains(names[0]).should('not.exist');
+    cy.contains(names[1]).should('not.exist');
+    cy.contains('button', 'Seçili Görselleri Sil (1)').click();
+    cy.wait('@bulk').its('response.statusCode').should('eq', 200);
+    cy.reload();
+    cy.contains('button', 'Görsel Ekle').should('be.visible');
+    cy.contains(names[2]).should('not.exist');
+  });
+
   it('galeriye yükler, pasif ve aktif yapar, dosyayı siler', () => {
     const fileName = 'proje-' + Date.now() + '.png';
     cy.intercept('POST','**/api/site-images').as('upload');

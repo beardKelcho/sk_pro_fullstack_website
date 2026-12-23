@@ -306,22 +306,8 @@ export default function AddUser() {
               <CityDistrictSelect
                 cityValue={city}
                 districtValue={district}
-                onCityChange={(value) => {
-                  setCity(value);
-                  // İl değiştiğinde adresi güncelle
-                  setFormData(prev => ({ 
-                    ...prev, 
-                    address: value && district ? `${district}, ${value}` : value || prev.address 
-                  }));
-                }}
-                onDistrictChange={(value) => {
-                  setDistrict(value);
-                  // İlçe değiştiğinde adresi güncelle
-                  setFormData(prev => ({ 
-                    ...prev, 
-                    address: city && value ? `${value}, ${city}` : prev.address 
-                  }));
-                }}
+                onCityChange={setCity}
+                onDistrictChange={setDistrict}
                 cityLabel="İl"
                 districtLabel="İlçe"
               />

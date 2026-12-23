@@ -8,6 +8,7 @@ describe('Kasa ve proje stok döngüsü', () => {
   const item = 'Kablo ' + tag;
   let client: string, project: string, category: string, equipment: string;
   let id: string, qrCode: string;
+  const accounts: string[] = [];
   const row = () => cy.contains('tr', name);
   const checkStock = (count: number) => cy.request(api + '/inventory/items/' + equipment)
     .its('body.data.quantity').should('eq', count);
@@ -49,6 +50,7 @@ describe('Kasa ve proje stok döngüsü', () => {
   });
 
   afterEach(() => {
+    if (accounts.length) cy.loginAsAdmin();
     if (id) cy.request({ url: cases + '/' + id, failOnStatusCode: false }).then(r => {
       if (r.body.case?.status === 'PENDING') cy.request('DELETE', cases + '/' + id);
     });
@@ -56,6 +58,7 @@ describe('Kasa ve proje stok döngüsü', () => {
     if (equipment) cy.request('DELETE', api + '/inventory/items/' + equipment);
     if (category) cy.request('DELETE', api + '/inventory/categories/' + category);
     if (client) cy.request('DELETE', api + '/clients/' + client);
+    for (const user of accounts.splice(0)) cy.request('DELETE', api + '/users/' + user);
   });
 
   it('bekleyen kasayı silmeden önce iptal eder, onayla siler ve stok değişmez', () => {
@@ -102,6 +105,69 @@ describe('Kasa ve proje stok döngüsü', () => {
       cy.request('DELETE', api + '/users/' + body.user._id);
       checkStock(5);
     });
+  });
+
+  it('proje yöneticisi kasayı hazırlar, depo çıkarır, firma sahibi projeyi kapatır', () => {
+    const password = 'CaseTest!' + tag;
+    const login = (role: string) => {
+      const email = 'case-' + role.toLowerCase() + '-' + tag + '@example.com';
+      cy.loginAsAdmin();
+      cy.request('POST', api + '/users', { name: 'Kasa ' + role, email, password, role })
+        .then(({ body }) => { accounts.push(body.user._id); });
+      cy.loginAsUser(email, password);
+      cy.request(api + '/auth/profile').its('body.user.role').should('eq', role);
+      cy.visit('/admin/cases/');
+      row().should('contain', qrCode);
+    };
+
+    login('PROJE_YONETICISI');
+    cy.contains('button', 'Kasa QR Tara').should('not.exist');
+    row().contains('Düzenle').click();
+    cy.get('#project').select(project);
+    cy.get('form input[type=number]').clear().type('3');
+    cy.contains('button', 'Kaydet').click();
+    cy.wait('@save').its('response.statusCode').should('eq', 200);
+    cy.visit('/admin/cases/');
+    row().contains('li', '3 × ' + item).should('be.visible');
+    cy.request(cases + '/' + id).its('body.case.project._id').should('eq', project);
+    checkStock(5);
+
+    login('TEKNISYEN');
+    cy.contains('button', 'Kasa QR Tara').should('not.exist');
+    row().should('not.contain', 'Düzenle').and('not.contain', 'Sil');
+    checkStock(5);
+
+    login('DEPO_SORUMLUSU');
+    row().should('not.contain', 'Düzenle').and('not.contain', 'Sil');
+    cy.contains('button', 'Kasa QR Tara').click();
+    cy.get('input[name=qrContent]').type(qrCode);
+    cy.contains('button', /^Tara$/).click();
+    cy.wait('@scan').its('response.statusCode').should('eq', 200);
+    cy.reload();
+    row().should('contain', 'Çıkış Yapıldı');
+    checkStock(2);
+    cy.visit('/admin/inventory/');
+    cy.get('[data-testid="inventory-edit-' + equipment + '"]').closest('tr').should('contain', '2 Adet');
+    cy.request(api + '/inventory/items?category=' + category).then(({ body }) => {
+      expect(body.data).to.have.length(2);
+      const assigned = body.data.find((entry: { status: string }) => entry.status === 'IN_USE');
+      expect(assigned).to.include({ quantity: 3, sourceEquipment: equipment });
+    });
+
+    login('FIRMA_SAHIBI');
+    row().should('contain', 'Çıkış Yapıldı');
+    cy.intercept('PUT', '**/api/projects/*').as('closeProject');
+    cy.visit('/admin/projects/edit/?id=' + project);
+    cy.get('#status').select('COMPLETED');
+    cy.get('form button[type=submit]').click();
+    cy.wait('@closeProject').its('response.statusCode').should('eq', 200);
+    cy.visit('/admin/cases/');
+    row().should('contain', 'Proje kapandı');
+    cy.visit('/admin/inventory/');
+    cy.get('[data-testid="inventory-edit-' + equipment + '"]').closest('tr')
+      .should('contain', '5 Adet').and('contain', 'Müsait');
+    checkStock(5);
+    cy.request(api + '/inventory/items?category=' + category).its('body.data').should('have.length', 1);
   });
 
   it('proje ve adedi günceller, QR çıktısı alır, çıkış ve kapanışı doğrular', () => {

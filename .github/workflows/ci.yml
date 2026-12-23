@@ -185,11 +185,13 @@ jobs:
           install: false
           # Servers are already started above
           wait-on: 'http://127.0.0.1:3000'
-          spec: cypress/e2e/smoke-tests.cy.ts,cypress/e2e/admin-core-flows.cy.ts,cypress/e2e/repair-regression.cy.ts,cypress/e2e/project-lifecycle.cy.ts,cypress/e2e/inventory-lifecycle.cy.ts,cypress/e2e/case-lifecycle.cy.ts,cypress/e2e/maintenance-management.cy.ts,cypress/e2e/record-lifecycle.cy.ts,cypress/e2e/role-actions.cy.ts,cypress/e2e/rbac-management.cy.ts
+          spec: cypress/e2e/smoke-tests.cy.ts,cypress/e2e/admin-core-flows.cy.ts,cypress/e2e/repair-regression.cy.ts,cypress/e2e/project-lifecycle.cy.ts,cypress/e2e/inventory-lifecycle.cy.ts,cypress/e2e/case-lifecycle.cy.ts,cypress/e2e/maintenance-management.cy.ts,cypress/e2e/record-lifecycle.cy.ts,cypress/e2e/role-actions.cy.ts,cypress/e2e/rbac-management.cy.ts,cypress/e2e/profile-search.cy.ts,cypress/e2e/report-schedules.cy.ts,cypress/e2e/settings-lifecycle.cy.ts,cypress/e2e/media-lifecycle.cy.ts,cypress/e2e/publishing-lifecycle.cy.ts
         env:
           TZ: Europe/Istanbul
           CYPRESS_baseUrl: http://127.0.0.1:3000
           CYPRESS_SKIP_TEST_USER_SEED: '1'
+          # The job uses its own short-lived local MongoDB replica set.
+          CYPRESS_DISPOSABLE_DB: 'true'
           CYPRESS_NEXT_PUBLIC_API_URL: http://127.0.0.1:5001/api
 
       - name: Upload Logs & Structure

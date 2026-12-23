@@ -1,5 +1,8 @@
 import { Request, Response } from 'express';
 import Media from '../models/Media';
+import About from '../models/About';
+import { SiteContent } from '../models/SiteContent';
+import ShowcaseProject from '../models/ShowcaseProject';
 import { uploadToCloudinary, cloudinary } from '../services/cloudinaryService';
 import logger from '../utils/logger';
 
@@ -35,8 +38,8 @@ export const getMedia = async (req: Request, res: Response) => {
 
 export const uploadMedia = async (req: Request, res: Response) => {
     try {
-        if (!req.file) {
-            return res.status(400).json({ success: false, message: 'Dosya yüklenmedi' });
+        if (!req.file?.buffer?.length) {
+            return res.status(400).json({ success: false, message: 'Desteklenen bir görsel veya video dosyası seçin' });
         }
 
         const file = req.file;
@@ -78,9 +81,31 @@ export const deleteMedia = async (req: Request, res: Response) => {
             return res.status(404).json({ success: false, message: 'Medya bulunamadı' });
         }
 
+        // Keep existing site content and project covers usable, including drafts.
+        const sources = media.publicId ? [media.url, media.publicId] : [media.url];
+        const references = await Promise.all([
+            SiteContent.exists({ $or: [
+                { 'data.videoUrl': { $in: sources } }, { 'data.backgroundVideo': { $in: sources } },
+                { 'data.imageUrl': media.url }, { 'data.backgroundImage': media.url },
+            ] }),
+            ShowcaseProject.exists({ $or: [
+                { videoUrl: { $in: sources } }, { coverUrl: media.url }, { imageUrls: media.url },
+            ] }),
+            About.exists({ imageUrl: media.url }),
+        ]);
+        if (references.some(Boolean)) {
+            return res.status(409).json({
+                success: false,
+                message: 'Bu medya sitede veya bir vitrinde kullanılıyor. Önce ilgili içeriği değiştirip kaydedin.',
+            });
+        }
+
         // Delete from Cloudinary
         if (media.publicId) {
-            await cloudinary.uploader.destroy(media.publicId, { resource_type: media.type });
+            const deleted = await cloudinary.uploader.destroy(media.publicId, { resource_type: media.type });
+            if (!['ok', 'not found'].includes(deleted?.result)) {
+                return res.status(502).json({ success: false, message: 'Medya sağlayıcıdan silinemedi, kayıt korundu.' });
+            }
         }
 
         // Delete from DB

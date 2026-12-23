@@ -35,8 +35,8 @@ export const getDataByType = async (type: string, filter: Record<string, unknown
     case 'clients':
       return {
         data: await Client.find(filter).lean(),
-        headers: ['Ad', 'Email', 'Telefon', 'Adres', 'Notlar'],
-        fields: ['name', 'email', 'phone', 'address', 'notes'],
+        headers: ['Ad', 'Email', 'Telefon', 'Adres', 'Notlar', 'İlçe', 'İl'],
+        fields: ['name', 'email', 'phone', 'address', 'notes', 'district', 'city'],
         filename: 'clients'
       };
     case 'maintenance':

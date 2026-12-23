@@ -5,10 +5,12 @@ import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { getCustomerById, updateCustomer } from '@/services/customerService';
 import type { Customer } from '@/services/customerService';
-import { industries, cities } from '@/services/customerService';
+import { industries } from '@/services/customerService';
 import { toast } from 'react-toastify';
 import logger from '@/utils/logger';
+import { addressFields } from '@/utils/address';
 
+const CityDistrictSelect = dynamic(() => import('@/components/ui/CityDistrictSelect'), { ssr: false });
 const PhoneInput = dynamic(() => import('@/components/ui/PhoneInput'), {
   ssr: false,
   loading: () => <div className="h-[42px] rounded-lg bg-gray-100 dark:bg-gray-800 animate-pulse" />,
@@ -55,18 +57,7 @@ const EditCustomerPage: React.FC = () => {
     const fetchCustomer = async () => {
       try {
         const customer = await getCustomerById(customerId);
-        let address = customer.address || '';
-        let savedCity = customer.city || '';
-        let savedDistrict = customer.district || '';
-        // Older records stored district/city at the end of the address.
-        const parts = address.split(',').map(part => part.trim());
-        if (!savedCity && parts.length >= 3 && cities.some(cityName => cityName === parts[parts.length - 1])) {
-          savedCity = parts.pop() || '';
-          savedDistrict = parts.pop() || '';
-          address = parts.join(', ');
-        } else if (savedCity && savedDistrict && address.endsWith(`${savedDistrict}, ${savedCity}`)) {
-          address = address.slice(0, -`${savedDistrict}, ${savedCity}`.length).replace(/,\s*$/, '');
-        }
+        const { address, city: savedCity, district: savedDistrict } = addressFields(customer);
         setFormData({ ...customer, name: customer.contactPerson || customer.name,
           companyName: customer.companyName || customer.name, address, status: customer.status === 'Inactive' || customer.status === 'Pasif' ? 'Pasif' : 'Aktif' });
         setCity(savedCity);
@@ -290,23 +281,7 @@ const EditCustomerPage: React.FC = () => {
             </div>
 
             <div className="space-y-6">
-              <div>
-                <label htmlFor="city" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Şehir
-                </label>
-                <select
-                  id="city"
-                  name="city"
-                  value={formData.city}
-                  onChange={handleChange}
-                  className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
-                >
-                  <option value="">Şehir Seçin</option>
-                  {cities.map(city => (
-                    <option key={city} value={city}>{city}</option>
-                  ))}
-                </select>
-              </div>
+              <CityDistrictSelect cityValue={city} districtValue={district} onCityChange={setCity} onDistrictChange={setDistrict} />
 
               <div>
                 <label htmlFor="country" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">

@@ -144,10 +144,6 @@ export default function AddClient() {
 
     try {
       const { createCustomer } = await import('@/services/customerService');
-      // Adresi il ve ilçe ile birleştir
-      const fullAddress = city && district
-        ? `${formData.address ? formData.address + ', ' : ''}${district}, ${city}`
-        : formData.address;
       await createCustomer({
         contactPerson: formData.contactPerson,
         industry: formData.industry,
@@ -155,7 +151,9 @@ export default function AddClient() {
         name: formData.name,
         email: formData.email,
         phone: formData.phone,
-        address: fullAddress,
+        address: formData.address,
+        city, district,
+        companyName: formData.name,
         notes: formData.notes,
         contacts: formData.contacts
       });
@@ -303,22 +301,8 @@ export default function AddClient() {
                   <CityDistrictSelect
                     cityValue={city}
                     districtValue={district}
-                    onCityChange={(value) => {
-                      setCity(value);
-                      // İl değiştiğinde adresi güncelle
-                      setFormData(prev => ({
-                        ...prev,
-                        address: value && district ? `${prev.address ? prev.address + ', ' : ''}${district}, ${value}` : prev.address
-                      }));
-                    }}
-                    onDistrictChange={(value) => {
-                      setDistrict(value);
-                      // İlçe değiştiğinde adresi güncelle
-                      setFormData(prev => ({
-                        ...prev,
-                        address: city && value ? `${prev.address ? prev.address + ', ' : ''}${value}, ${city}` : prev.address
-                      }));
-                    }}
+                    onCityChange={setCity}
+                    onDistrictChange={setDistrict}
                     cityLabel="İl"
                     districtLabel="İlçe"
                     cityError={errors.address}

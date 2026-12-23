@@ -90,9 +90,9 @@ export default function CityDistrictSelect({
     }
     setShowCityDropdown(false);
     setCitySearch('');
-    // İl değiştiğinde ilçeyi temizle
-    if (onDistrictChange) {
-      onDistrictChange('');
+    if (cityName !== cityValue) {
+      setDistrictSearch('');
+      onDistrictChange?.('');
     }
   };
 

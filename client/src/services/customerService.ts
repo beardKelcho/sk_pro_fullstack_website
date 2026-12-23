@@ -1,3 +1,4 @@
+import { turkeyCities } from '@/data/turkey-cities';
 import apiClient from './api/axios';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { handleApiError, getUserFriendlyMessage } from '@/utils/apiErrorHandler';
@@ -119,23 +120,7 @@ export const industries = [
 ] as const;
 
 // Şehir listesi
-export const cities = [
-  'İstanbul',
-  'Ankara',
-  'İzmir',
-  'Bursa',
-  'Antalya',
-  'Adana',
-  'Konya',
-  'Gaziantep',
-  'Mersin',
-  'Diyarbakır',
-  'Kayseri',
-  'Eskişehir',
-  'Samsun',
-  'Denizli',
-  'Şanlıurfa'
-] as const;
+export const cities = turkeyCities.map(city => city.name);
 
 // React Query Hooks
 export const useCustomers = (params?: {

@@ -1,9 +1,16 @@
 import logger from '@/utils/logger';
 import React, { useState, useEffect } from 'react';
+import { useSubmitLock } from '@/hooks/useSubmitLock';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
 import inventoryService, { InventoryItem } from '@/services/inventoryService';
 import { toast } from 'react-toastify';
+
+const outcomes = {
+    AVAILABLE: { label: 'Sağlam', action: 'İade Al', hint: 'Ürün kayıtlı deposunda tekrar müsait olacak.' },
+    DAMAGED: { label: 'Hasarlı', action: 'Bakıma Gönder', hint: 'Adınıza onarım kaydı açılacak. Ürün bakım bitene kadar müsait sayılmayacak.' },
+    MISSING: { label: 'Kayıp', action: 'Kayıp Bildir', hint: 'Ürün projeden düşülecek. Proje kapanınca da depo stoğuna eklenmeyecek.' },
+};
 
 interface ReturnModalProps {
     isOpen: boolean;
@@ -13,12 +20,14 @@ interface ReturnModalProps {
 }
 
 export default function ReturnModal({ isOpen, onClose, onSuccess, item }: ReturnModalProps) {
-    const [submitting, setSubmitting] = useState(false);
+    const [condition, setCondition] = useState<keyof typeof outcomes>('AVAILABLE');
+    const { submitting, begin, finish } = useSubmitLock();
     const [quantity, setQuantity] = useState<number | ''>(1);
 
     useEffect(() => {
         if (isOpen && item) {
             setQuantity(1);
+            setCondition('AVAILABLE');
         }
     }, [isOpen, item]);
 
@@ -27,20 +36,22 @@ export default function ReturnModal({ isOpen, onClose, onSuccess, item }: Return
         if (!item) return;
 
         if (quantity === '' || submitting) return;
-        setSubmitting(true);
+        if (!begin()) return;
         try {
-            await inventoryService.returnToWarehouse({
+            const result = await inventoryService.returnToWarehouse({
                 equipmentId: item._id,
+                expectedUpdatedAt: item.updatedAt,
+                condition,
                 quantity
             });
-            toast.success('Ekipman depoya iade edildi');
+            toast.success(result.message);
             onSuccess();
             onClose();
         } catch (error: any) {
             logger.error(error);
             toast.error(error.response?.data?.message || 'İade işlemi başarısız');
         } finally {
-            setSubmitting(false);
+            finish();
         }
     };
 
@@ -59,7 +70,7 @@ export default function ReturnModal({ isOpen, onClose, onSuccess, item }: Return
                         <h3 className="text-lg font-bold text-gray-900 dark:text-white">
                             Projeden İade Al
                         </h3>
-                        <button onClick={onClose} className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200">
+                        <button aria-label="İadeyi kapat" disabled={submitting} onClick={onClose} className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200">
                             <X className="w-5 h-5" />
                         </button>
                     </div>
@@ -72,10 +83,21 @@ export default function ReturnModal({ isOpen, onClose, onSuccess, item }: Return
                             </div>
                         )}
 
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                            Ürün durumu
+                            <select value={condition} disabled={submitting}
+                                onChange={e => setCondition(e.target.value as keyof typeof outcomes)}
+                                className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 dark:bg-gray-700 dark:border-gray-600">
+                                {Object.entries(outcomes).map(([value, outcome]) =>
+                                    <option key={value} value={value}>{outcome.label}</option>
+                                )}
+                            </select>
+                        </label>
+
                         {item?.trackingType === 'BULK' && (
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                    İade Edilecek Miktar
+                                    {condition === 'MISSING' ? 'Kayıp miktarı' : 'İade Edilecek Miktar'}
                                 </label>
                                 <input
                                     type="number" required step="1"
@@ -89,7 +111,7 @@ export default function ReturnModal({ isOpen, onClose, onSuccess, item }: Return
                         )}
 
                         <div className="bg-yellow-50 dark:bg-yellow-900/20 p-3 rounded-lg text-sm text-yellow-800 dark:text-yellow-200 border border-yellow-200 dark:border-yellow-800">
-                            <p>Bu işlem ürünü tekrar <strong>Merkez Depo</strong> stoğuna ekleyecektir.</p>
+                            <p>{outcomes[condition].hint}</p>
                         </div>
 
                         <div className="flex justify-end gap-3 mt-6">
@@ -106,7 +128,7 @@ export default function ReturnModal({ isOpen, onClose, onSuccess, item }: Return
                                 className="px-4 py-2 text-sm font-medium text-white bg-green-600 rounded-lg hover:bg-green-700 disabled:opacity-50"
                                 disabled={submitting}
                             >
-                                {submitting ? 'İade Alınıyor...' : 'İade Al'}
+                                {submitting ? 'Kaydediliyor…' : outcomes[condition].action}
                             </button>
                         </div>
                     </form>

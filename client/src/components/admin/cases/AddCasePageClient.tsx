@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useSubmitLock } from '@/hooks/useSubmitLock';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
@@ -21,7 +22,7 @@ const EquipmentSelector = dynamic(() => import('@/components/admin/projects/Equi
 
 export default function AddCase() {
     const router = useRouter();
-    const [loading, setLoading] = useState(false);
+    const { submitting: loading, begin, finish } = useSubmitLock();
     const [projects, setProjects] = useState<Project[]>([]);
     const editId = useSearchParams().get('id');
     const [ready, setReady] = useState(!editId);
@@ -106,7 +107,7 @@ export default function AddCase() {
         e.preventDefault();
         if (!ready || loading || !validateForm()) return;
 
-        setLoading(true);
+        if (!begin()) return;
         try {
             const items = formData.equipment.map(eqId => ({
                 equipment: eqId,
@@ -128,8 +129,7 @@ export default function AddCase() {
             const msg = error.response?.data?.message || 'Kasa kaydedilirken bir hata oluştu';
             toast.error(msg);
             setErrors({ submit: msg });
-        } finally {
-            setLoading(false);
+            finish();
         }
     };
 

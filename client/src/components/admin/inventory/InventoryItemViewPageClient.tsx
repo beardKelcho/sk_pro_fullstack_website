@@ -183,7 +183,7 @@ function InventoryItemViewContent() {
                                 <p className="font-mono text-gray-900 dark:text-white mt-1">{item.serialNumber || '-'}</p>
                             </div>
                             <div>
-                                <label className="text-sm text-gray-500 dark:text-gray-400">Konum</label>
+                                <label className="text-sm text-gray-500 dark:text-gray-400">{item.status === 'MISSING' ? 'Son kayıtlı depo' : 'Konum'}</label>
                                 <p className="font-medium text-gray-900 dark:text-white mt-1">
                                     {item.location && typeof item.location === 'object' ? item.location.name : (item.location || '-')}
                                 </p>

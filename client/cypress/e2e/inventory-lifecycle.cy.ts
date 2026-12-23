@@ -40,7 +40,7 @@ describe('Gerçek stok hareketleri', () => {
     if (client) cy.request('DELETE', api + '/clients/' + client);
   });
 
-  function add(name: string, quantity: number, serial?: string) {
+  function add(name: string, quantity: number, serial?: string, doubleSubmit = false) {
     cy.get(`[data-testid="inventory-category-filter"] option[value="${category}"]`).should('exist');
     cy.get('[data-testid="inventory-add-trigger"]').click();
     cy.get('form input[type=text]').first().type(name);
@@ -52,7 +52,13 @@ describe('Gerçek stok hareketleri', () => {
     } else {
       cy.get('form input[type=number]').first().clear().type(String(quantity));
     }
-    save();
+    if (doubleSubmit) {
+      // Both calls happen before the browser can paint a disabled button.
+      cy.get('form button[type="submit"]').then(button => {
+        button[0].click();
+        button[0].click();
+      });
+    } else save();
     return cy.wait('@createStock').then(({ response }) => {
       expect(response?.statusCode, response?.body.message).to.eq(201);
       const id: string = response?.body.data._id;
@@ -224,6 +230,40 @@ describe('Gerçek stok hareketleri', () => {
       cy.get(`[data-testid="inventory-category-filter"]`).select(category);
       cy.contains('Kayıt bulunamadı').should('exist');
       cy.contains('Toplam: 0 Kayıt').should('exist');
+    });
+  });
+
+  it('kayıp adedi ayırır, eski formu reddeder ve kapanışta yalnızca kalan stoğu iade eder', () => {
+    add('Kayıp kontrolü ' + tag, 5, undefined, true).then(id => {
+      cy.get('@createStock.all').should('have.length', 1);
+      assign(id, 3);
+      getItem(id).then(source => {
+        const allocation = source.allocations[0]._id;
+        cy.reload();
+        cy.get(`[data-testid="inventory-return-${allocation}"]`).click();
+        cy.get('form select').select('MISSING');
+        save();
+        cy.wait('@returnStock').then(({ request, response }) => {
+          expect(response?.statusCode).to.eq(200);
+          expect(request.body.expectedUpdatedAt).to.be.a('string');
+          cy.request({
+            method: 'POST', url: stock + '/return-to-warehouse', body: request.body, failOnStatusCode: false,
+          }).its('status').should('eq', 409);
+        });
+        getItem(allocation).its('quantity').should('eq', 2);
+        getItem(id).its('quantity').should('eq', 2);
+        closeProject('COMPLETED');
+        getItem(id).its('quantity').should('eq', 4);
+        cy.request(stock + '/items?category=' + category + '&status=MISSING').then(({ body }) => {
+          expect(body.data).to.have.length(1);
+          const missing = body.data[0];
+          created.add(missing._id);
+          expect(missing.quantity).to.eq(1);
+          row(missing._id).should('contain', 'Kayıp').and('contain', 'Konum bilinmiyor');
+        });
+        cy.request(stock + '/items?category=' + category + '&location=' + warehouse)
+          .its('body.data').should('have.length', 1);
+      });
     });
   });
 

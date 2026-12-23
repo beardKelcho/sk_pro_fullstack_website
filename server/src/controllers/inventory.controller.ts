@@ -167,10 +167,10 @@ export class InventoryController {
             if (location) {
                 query.location = location;
                 query.currentProject = null;
-                query.status = { $ne: 'IN_USE' };
+                query.status = { $nin: ['IN_USE', 'MISSING'] };
                 query.quantity = { $gt: 0 };
             }
-            if (status) query.status = location && status === 'IN_USE' ? { $in: [] } : status;
+            if (status) query.status = location && (status === 'IN_USE' || status === 'MISSING') ? { $in: [] } : status;
             if (status === 'AVAILABLE') {
                 query.currentProject = null;
                 query.quantity = { $gt: 0 };
@@ -252,13 +252,22 @@ export class InventoryController {
     private async transfer(req: Request, res: Response, returning: boolean) {
         const session = await mongoose.startSession();
         try {
-            const { equipmentId, projectId, quantity } = req.body;
+            const { equipmentId, projectId, quantity, condition, expectedUpdatedAt } = req.body;
             const userId = (req as AuthenticatedRequest).user?.id;
             await session.withTransaction(async () => {
-                if (returning) await returnInventory(equipmentId, quantity, userId, session);
+                if (expectedUpdatedAt !== undefined) {
+                    if (!mongoose.isObjectIdOrHexString(equipmentId)) throw new AppError('Geçersiz ekipman ID', 400);
+                    const current = await Equipment.findById(equipmentId).select('updatedAt').session(session);
+                    if (!current || current.updatedAt?.toISOString() !== expectedUpdatedAt) {
+                        throw new AppError('Stok değişti. Listeyi yenileyip tekrar deneyin.', 409);
+                    }
+                }
+                if (returning) await returnInventory(equipmentId, quantity, userId, session, condition);
                 else await assignInventory(equipmentId, projectId, quantity, userId, session);
             });
-            res.status(200).json({ success: true, message: returning ? 'Ürün depoya iade edildi' : 'Ürün projeye atandı' });
+            const message = condition === 'MISSING' ? 'Ürün kayıp olarak işaretlendi'
+                : condition === 'DAMAGED' ? 'Hasarlı ürün için bakım başlatıldı' : 'Ürün depoya iade edildi';
+            res.status(200).json({ success: true, message: returning ? message : 'Ürün projeye atandı' });
         } catch (error) {
             const status = error instanceof AppError ? error.statusCode : 500;
             logger.error('Stok transferi hatası:', error);
@@ -295,6 +304,9 @@ export class InventoryController {
                 const item = await Equipment.findById(id).session(session);
                 if (!item) throw new AppError('Ürün bulunamadı', 404);
                 const { status, quantity, trackingType, location } = req.body;
+                if (req.body.expectedUpdatedAt !== undefined && item.updatedAt?.toISOString() !== req.body.expectedUpdatedAt) {
+                    throw new AppError('Stok değişti. Listeyi yenileyip tekrar deneyin.', 409);
+                }
                 const userId = (req as AuthenticatedRequest).user?.id;
                 if (!userId) throw new AppError('Oturum gerekli', 401);
                 const oldQuantity = item.quantity;

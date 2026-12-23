@@ -132,3 +132,56 @@ test('calendar cancellation rolls back on log failure and retries without duplic
   expect(await Project.findById(project._id)).toMatchObject({ status: 'CANCELLED', equipment: [] });
   expect(await InventoryLog.countDocuments({ automatedBy: 'CALENDAR', action: 'CHECK_IN' })).toBe(1);
 });
+
+test('two projects cannot check out the same last unit concurrently', async () => {
+  const { project, item } = await fixture();
+  const other = await Project.create({ name: 'Other', status: 'ACTIVE', location: 'Test', startDate: new Date() });
+  item.quantity = 1;
+  await item.save();
+  const results = await Promise.allSettled([project, other].map(p =>
+    transaction(s => assignInventory(String(item._id), String(p._id), 1, userId, s))));
+  expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+  expect(await Equipment.findById(item._id)).toMatchObject({ quantity: 0 });
+  expect(await Equipment.countDocuments({ status: 'IN_USE', sourceEquipment: item._id })).toBe(1);
+  expect(await InventoryLog.countDocuments({ action: 'CHECK_OUT' })).toBe(1);
+});
+
+test('closing a project returns only the undamaged balance of a case', async () => {
+  const { default: projects } = await import('../../services/project.service');
+  const { default: Maintenance } = await import('../../models/Maintenance');
+  const { project, item, box } = await fixture();
+  project.status = 'ACTIVE';
+  await project.save();
+  box.items[0].quantity = 5;
+  await box.save();
+  expect((await scan(box.qrCode)).status).toBe(200);
+  const assigned = await Equipment.findOne({ currentProject: project._id }).orFail();
+  const id = String(assigned._id);
+  await transaction(s => returnInventory(id, 1, userId, s, 'MISSING'));
+  await transaction(s => returnInventory(id, 2, userId, s, 'DAMAGED'));
+  expect(await Equipment.findById(id)).toMatchObject({ status: 'IN_USE', quantity: 2 });
+  expect(await Equipment.findById(item._id)).toMatchObject({ quantity: 5 });
+  expect(await projects.completeExpiredProjects(new Date(Date.now() + 2 * 86400000))).toBe(1);
+  expect(await Equipment.findById(item._id)).toMatchObject({ quantity: 7 });
+  expect(await Equipment.findOne({ status: 'MISSING' })).toMatchObject({ quantity: 1 });
+  const damaged = await Equipment.findOne({ status: 'MAINTENANCE' }).orFail();
+  expect(damaged.quantity).toBe(2);
+  expect(await Maintenance.countDocuments({ equipment: damaged._id, status: 'IN_PROGRESS' })).toBe(1);
+  expect(await Equipment.countDocuments({ currentProject: project._id })).toBe(0);
+  expect(await Project.findById(project._id)).toMatchObject({ equipment: [] });
+  expect((await Equipment.find()).reduce((sum, row) => sum + row.quantity, 0)).toBe(10);
+});
+
+test.each(['MISSING', 'DAMAGED'] as const)('a %s serial unit keeps its identity and cannot be checked out', async condition => {
+  const { project } = await fixture();
+  const equipment = await Equipment.create({ name: 'Camera', trackingType: 'SERIALIZED', serialNumber: 'SER-1', qrCode: 'QR-1' });
+  const id = String(equipment._id);
+  const checkout = () => transaction(s => assignInventory(id, String(project._id), 1, userId, s));
+  await checkout();
+  await transaction(s => returnInventory(id, 1, userId, s, condition));
+  const after = await Equipment.findById(id).orFail();
+  expect(after).toMatchObject({ serialNumber: 'SER-1', qrCode: 'QR-1', status: condition === 'DAMAGED' ? 'MAINTENANCE' : 'MISSING' });
+  expect(after.currentProject).toBeFalsy();
+  expect(await Project.findById(project._id)).toMatchObject({ equipment: [] });
+  await expect(checkout()).rejects.toThrow('müsait değil');
+});

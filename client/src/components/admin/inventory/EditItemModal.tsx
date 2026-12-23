@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useSubmitLock } from '@/hooks/useSubmitLock';
 import inventoryService, { Category, InventoryItem, Location } from '@/services/inventoryService';
 import { toast } from 'react-toastify';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -28,7 +29,7 @@ const EditItemModal: React.FC<EditItemModalProps> = ({ isOpen, onClose, onSucces
         subComponents: [] as any[]
     });
     const [location, setLocation] = useState('');
-    const [loading, setLoading] = useState(false);
+    const { submitting: loading, begin, finish } = useSubmitLock();
 
     // Inline category creation state
     const [showNewCat, setShowNewCat] = useState(false);
@@ -84,11 +85,12 @@ const EditItemModal: React.FC<EditItemModalProps> = ({ isOpen, onClose, onSucces
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!item || loading || showNewCat) return;
-        setLoading(true);
+        if (!begin()) return;
         try {
             const bulkSerial = item.trackingType === 'SERIALIZED' ? '' : item.serialNumber;
             await inventoryService.updateItem(item._id, {
                 ...formData,
+                expectedUpdatedAt: item.updatedAt,
                 serialNumber: formData.trackingType === 'SERIALIZED' ? formData.serialNumber : bulkSerial,
                 ...(location && item.status !== 'IN_USE' ? { location } : {}),
             } as Partial<InventoryItem>);
@@ -98,7 +100,7 @@ const EditItemModal: React.FC<EditItemModalProps> = ({ isOpen, onClose, onSucces
         } catch (error: any) {
             toast.error(error.response?.data?.message || 'Bir hata oluştu');
         } finally {
-            setLoading(false);
+            finish();
         }
     };
 

@@ -64,7 +64,7 @@ const inventoryService = {
         return response.data;
     },
 
-    updateItem: async (id: string, data: Partial<InventoryItem>) => {
+    updateItem: async (id: string, data: Partial<InventoryItem> & { expectedUpdatedAt?: string }) => {
         const response = await axios.put(`/inventory/items/${id}`, data);
         return response.data;
     },
@@ -106,7 +106,7 @@ const inventoryService = {
     },
 
     // Operations
-    assignToProject: async (data: { equipmentId: string; projectId: string; quantity: number }) => {
+    assignToProject: async (data: { equipmentId: string; projectId: string; quantity: number; expectedUpdatedAt?: string }) => {
         const response = await axios.post('/inventory/assign-to-project', data);
         return response.data;
     },
@@ -116,7 +116,10 @@ const inventoryService = {
         return response.data;
     },
 
-    returnToWarehouse: async (data: { equipmentId: string; quantity: number }) => {
+    returnToWarehouse: async (data: {
+        equipmentId: string; quantity: number; expectedUpdatedAt?: string;
+        condition?: 'AVAILABLE' | 'MISSING' | 'DAMAGED';
+    }) => {
         const response = await axios.post('/inventory/return-to-warehouse', data);
         return response.data;
     },

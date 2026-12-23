@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useSubmitLock } from '@/hooks/useSubmitLock';
 import inventoryService, { Category, Location } from '@/services/inventoryService';
 import { toast } from 'react-toastify';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -29,7 +30,7 @@ const AddItemModal: React.FC<AddItemModalProps> = ({ isOpen, onClose, onSuccess,
     });
     const [subComponent, setSubComponent] = useState({ name: '', type: 'GPU', serialNumber: '', specs: '' });
     const [isSystemBuilderActive, setIsSystemBuilderActive] = useState(false);
-    const [loading, setLoading] = useState(false);
+    const { submitting: loading, begin, finish } = useSubmitLock();
 
     // Inline category creation
     const [newWarehouse, setNewWarehouse] = useState<string | null>(null);
@@ -148,7 +149,7 @@ const AddItemModal: React.FC<AddItemModalProps> = ({ isOpen, onClose, onSuccess,
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (loading || showNewCat || newWarehouse !== null) return;
-        setLoading(true);
+        if (!begin()) return;
         try {
             await inventoryService.createItem({
                 ...formData,
@@ -161,7 +162,7 @@ const AddItemModal: React.FC<AddItemModalProps> = ({ isOpen, onClose, onSuccess,
         } catch (error: any) {
             toast.error(error.response?.data?.message || 'Bir hata oluştu');
         } finally {
-            setLoading(false);
+            finish();
         }
     };
 

@@ -37,13 +37,17 @@ describe('Kasa ve proje stok döngüsü', () => {
     cy.contains('h3', item).click();
     cy.contains('li', item).find('input[type=number]').should('have.attr', 'max', '5');
     cy.get('form input[type=number]').clear().type('2').should('have.value', '2');
-    cy.contains('button', 'Kasa Oluştur').click();
+    cy.contains('button', 'Kasa Oluştur').then(button => {
+      button[0].click();
+      button[0].click();
+    });
     cy.wait('@create').then(({response}) => {
       expect(response?.statusCode, response?.body.message).to.eq(201);
       id = response?.body.case._id;
       qrCode = response?.body.case.qrCode;
       expect(response?.body.case.items[0].quantity).to.eq(2);
     });
+    cy.get('@create.all').should('have.length', 1);
     row().should('contain', 'Atanmadı');
     row().contains('summary', '1 çeşit · 2 adet').click();
     row().contains('li', '2 × ' + item).should('be.visible');

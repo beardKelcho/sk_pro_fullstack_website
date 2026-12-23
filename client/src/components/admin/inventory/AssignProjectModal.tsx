@@ -1,5 +1,6 @@
 import logger from '@/utils/logger';
 import React, { useState, useEffect } from 'react';
+import { useSubmitLock } from '@/hooks/useSubmitLock';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
 import inventoryService, { InventoryItem } from '@/services/inventoryService';
@@ -16,7 +17,7 @@ interface AssignProjectModalProps {
 export default function AssignProjectModal({ isOpen, onClose, onSuccess, item }: AssignProjectModalProps) {
     const [projects, setProjects] = useState<Project[]>([]);
     const [loading, setLoading] = useState(false);
-    const [submitting, setSubmitting] = useState(false);
+    const { submitting, begin, finish } = useSubmitLock();
 
     const [selectedProject, setSelectedProject] = useState('');
     const [quantity, setQuantity] = useState<number | ''>(1);
@@ -46,10 +47,11 @@ export default function AssignProjectModal({ isOpen, onClose, onSuccess, item }:
         if (!item || !selectedProject) return;
 
         if (quantity === '' || submitting) return;
-        setSubmitting(true);
+        if (!begin()) return;
         try {
             await inventoryService.assignToProject({
                 equipmentId: item._id,
+                expectedUpdatedAt: item.updatedAt,
                 projectId: selectedProject,
                 quantity
             });
@@ -60,7 +62,7 @@ export default function AssignProjectModal({ isOpen, onClose, onSuccess, item }:
             logger.error(error);
             toast.error(error.response?.data?.message || 'Atama işlemi başarısız');
         } finally {
-            setSubmitting(false);
+            finish();
         }
     };
 

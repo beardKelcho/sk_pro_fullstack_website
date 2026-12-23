@@ -186,10 +186,10 @@ export default function InventoryPage() {
     const columns = [
         columnHelper.accessor('name', {
             header: 'Ekipman',
-            size: 250,
+            size: 210,
             cell: info => (
                 <div>
-                    <Link className="font-medium text-gray-900 dark:text-white hover:underline" href={`/admin/inventory/view/?id=${info.row.original._id}`}>{String(info.getValue() || '')}</Link>
+                    <Link className="font-medium text-gray-900 dark:text-white hover:underline [overflow-wrap:anywhere]" href={`/admin/inventory/view/?id=${info.row.original._id}`}>{String(info.getValue() || '')}</Link>
                     <div className="text-xs text-gray-500 truncate">{String(info.row.original.brand || '')} {String(info.row.original.model || '')}</div>
                 </div>
             )
@@ -203,13 +203,14 @@ export default function InventoryPage() {
             header: 'Konum',
             size: 150,
             cell: info => {
+                if (info.row.original.status === 'MISSING') return 'Konum bilinmiyor';
                 const loc = info.getValue() as any;
                 if (typeof loc === 'object' && loc !== null) {
                     return (
-                        <span className="inline-flex items-center gap-1 text-sm truncate">
+                        <span className="inline-flex max-w-full items-center gap-1 text-sm truncate">
                             {loc.type === 'VEHICLE' && '🚚'}
                             {loc.type === 'WAREHOUSE' && '🏢'}
-                            {String(loc.name || '')}
+                            <span className="truncate" title={loc.name}>{String(loc.name || '')}</span>
                         </span>
                     );
                 }
@@ -223,7 +224,7 @@ export default function InventoryPage() {
             cell: info => {
                 const item = info.row.original;
                 if (item.trackingType === 'SERIALIZED') {
-                    return <span className="font-mono text-xs bg-gray-100 dark:bg-gray-700 px-2 py-1 rounded truncate">{item.serialNumber}</span>
+                    return <span className="block font-mono text-xs bg-gray-100 dark:bg-gray-700 px-2 py-1 rounded break-all">{item.serialNumber}</span>
                 }
                 return <span className={`font-bold ${item.quantity <= item.criticalStockLevel ? 'text-red-500' : 'text-gray-900 dark:text-white'}`}>{item.quantity} Adet</span>
             }
@@ -247,7 +248,7 @@ export default function InventoryPage() {
                             </button>
                         )}
                         {canUpdate && item.status === 'IN_USE' && (
-                            <button data-testid={`inventory-return-${item._id}`} onClick={() => setReturnItem(item)} className="p-2 text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-900/20 rounded-lg tooltip" title="İade Al">
+                            <button data-testid={`inventory-return-${item._id}`} onClick={() => setReturnItem(item)} className="p-2 text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-900/20 rounded-lg tooltip" title="İade Al" aria-label="İade al veya kayıp ve hasar bildir">
                                 <ArrowDownLeft className="w-5 h-5" />
                             </button>
                         )}
@@ -395,14 +396,14 @@ export default function InventoryPage() {
             <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
                 <div
                     ref={parentRef}
-                    className="h-[600px] overflow-auto relative custom-scrollbar"
+                    className="h-[600px] overflow-auto scroll-pt-14 relative custom-scrollbar"
                 >
-                    <table className="w-full text-left border-collapse">
+                    <table className="w-full min-w-[960px] table-fixed text-left border-collapse">
                         <thead className="bg-gray-50 dark:bg-gray-700/50 text-gray-700 dark:text-gray-300 uppercase text-xs font-semibold sticky top-0 z-10 shadow-sm">
                             {table.getHeaderGroups().map(headerGroup => (
                                 <tr key={headerGroup.id}>
                                     {headerGroup.headers.map(header => (
-                                        <th key={header.id} className="px-6 py-4 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800" style={{ width: header.column.getSize() }}>
+                                        <th key={header.id} className="px-3 py-4 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800" style={{ width: header.column.getSize() }}>
                                             {flexRender(header.column.columnDef.header, header.getContext())}
                                         </th>
                                     ))}
@@ -426,7 +427,7 @@ export default function InventoryPage() {
                                         return (
                                             <tr key={row.id} ref={rowVirtualizer.measureElement} data-index={virtualRow.index} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
                                                 {row.getVisibleCells().map(cell => (
-                                                    <td key={cell.id} className="px-6 py-4">
+                                                    <td key={cell.id} className="px-3 py-4">
                                                         {flexRender(cell.column.columnDef.cell, cell.getContext())}
                                                     </td>
                                                 ))}

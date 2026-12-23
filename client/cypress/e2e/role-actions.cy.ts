@@ -41,6 +41,7 @@ describe('Rol bazında işlem ve kayıt kontrolleri', () => {
         cleanup.push('/clients/' + client);
         cy.request('POST', api + '/projects', {
           name: 'Sahne ' + stamp, location: 'Sahne', client, status: 'ACTIVE',
+          team: role === 'PROJE_YONETICISI' ? [assignee] : [],
           startDate: new Date(stamp + 86400000), endDate: new Date(stamp + 172800000),
         }).then(({ body }) => {
           project = body.project._id;
@@ -48,6 +49,11 @@ describe('Rol bazında işlem ve kayıt kontrolleri', () => {
           cy.request('POST', api + '/tasks', { title, project, assignedTo: assignee }).then(({ body }) => {
             task = body.task._id;
             cleanup.push('/tasks/' + task);
+            if (role === 'PROJE_YONETICISI') {
+              cy.request('POST', api + '/comments', {
+                resourceType: 'TASK', resourceId: task, message: 'Yönetici notu',
+              }).then(({ body }) => { cleanup.push('/comments/' + body.comment._id); });
+            }
           });
         });
       });
@@ -82,6 +88,34 @@ describe('Rol bazında işlem ve kayıt kontrolleri', () => {
       cy.contains('tr', title).contains('Görüntüle').click();
       cy.contains('h1, h2, h3', title).should('be.visible');
       cy.get('a[href*="/tasks/edit"]').should(writer ? 'exist' : 'not.exist');
+      const openComments = () => cy.contains('button', /^Yorumlar$/).click();
+      openComments();
+      // Only the project manager was added to the project team in this fixture.
+      if (!manager && role !== 'PROJE_YONETICISI') {
+        cy.contains('[role="alert"]', 'yorumlarına erişim yetkiniz yok').should('be.visible');
+        cy.contains('button', 'Yorum Ekle').should('not.exist');
+        cy.get('.ql-editor').should('not.exist');
+      } else if (role === 'PROJE_YONETICISI') {
+        cy.contains('.rich-text-content', 'Yönetici notu').should('exist');
+        cy.get('[aria-label="Yorumu sil"]').should('not.exist');
+        cy.intercept('POST', '**/api/comments').as('addComment');
+        cy.get('.ql-editor').type('Ekip notu');
+        cy.contains('button', 'Yorum Ekle').click();
+        cy.wait('@addComment').its('response.statusCode').should('eq', 201);
+        cy.reload();
+        openComments();
+        cy.contains('.rich-text-content', 'Ekip notu').should('exist');
+        cy.intercept('DELETE', '**/api/comments/*').as('removeComment');
+        cy.get('[aria-label="Yorumu sil"]').should('have.length', 1).click();
+        cy.wait('@removeComment').its('response.statusCode').should('eq', 200);
+        cy.contains('.rich-text-content', 'Ekip notu').should('not.exist');
+        cy.reload();
+        openComments();
+        cy.contains('.rich-text-content', 'Yönetici notu').should('exist');
+        cy.contains('.rich-text-content', 'Ekip notu').should('not.exist');
+      } else {
+        cy.contains('button', 'Yorum Ekle').should('exist');
+      }
       if (writer) {
         cy.get('a[href*="/tasks/edit"]').first().click();
         cy.get('#title').should('have.value', title).type(' güncel');

@@ -1,4 +1,5 @@
 import apiClient from './api/axios';
+import { isAxiosError } from 'axios';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import logger from '@/utils/logger';
 
@@ -41,12 +42,12 @@ export const deleteComment = async (id: string) => {
   await apiClient.delete(`/comments/${id}`);
 };
 
-export const useComments = (resourceType: CommentResourceType, resourceId: string) =>
+export const useComments = (resourceType: CommentResourceType, resourceId: string, viewerId?: string) =>
   useQuery({
-    queryKey: ['comments', resourceType, resourceId],
+    queryKey: ['comments', resourceType, resourceId, viewerId],
     queryFn: () => getComments({ resourceType, resourceId, limit: 100 }),
     enabled: Boolean(resourceId),
-    staleTime: 10_000,
+    retry: (attempt, error) => attempt < 1 && !(isAxiosError(error) && error.response?.status === 403),
   });
 
 export const useCreateComment = (resourceType: CommentResourceType, resourceId: string) => {

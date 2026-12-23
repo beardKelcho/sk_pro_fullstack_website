@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { isAxiosError } from 'axios';
 import { toast } from 'react-toastify';
+import { getStoredUser } from '@/utils/authStorage';
 import { CommentResourceType, useComments, useCreateComment, useDeleteComment } from '@/services/commentService';
 import { extractPlainTextFromHtml, sanitizeCommentHtmlForDisplay } from '@/utils/htmlSanitizer';
 import RichTextEditor from './RichTextEditor';
@@ -15,7 +17,10 @@ interface CommentsPanelProps {
 }
 
 export default function CommentsPanel({ resourceType, resourceId, mentionableUsers = [] }: CommentsPanelProps) {
-  const { data: comments, isLoading } = useComments(resourceType, resourceId);
+  const user = getStoredUser();
+  const viewerId = user?._id || user?.id;
+  const canModerate = user?.role === 'ADMIN' || user?.role === 'FIRMA_SAHIBI';
+  const { data: comments, isPending, error } = useComments(resourceType, resourceId, viewerId);
   const createMutation = useCreateComment(resourceType, resourceId);
   const deleteMutation = useDeleteComment(resourceType, resourceId);
 
@@ -63,6 +68,16 @@ export default function CommentsPanel({ resourceType, resourceId, mentionableUse
       toast.error(err?.response?.data?.message || 'Yorum silinemedi');
     }
   };
+
+  if (isPending) return <p role="status">Yorumlar yükleniyor…</p>;
+  if (error) {
+    const denied = isAxiosError(error) && error.response?.status === 403;
+    return (
+      <p role="alert" className="p-4 text-sm text-gray-700 dark:text-gray-300">
+        {denied ? 'Bu kaydın yorumlarına erişim yetkiniz yok.' : 'Yorumlar yüklenemedi. Lütfen tekrar deneyin.'}
+      </p>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -116,9 +131,7 @@ export default function CommentsPanel({ resourceType, resourceId, mentionableUse
       </form>
 
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm divide-y divide-gray-200 dark:divide-gray-700">
-        {isLoading ? (
-          <div className="p-4 text-sm text-gray-500">Yükleniyor…</div>
-        ) : sanitizedComments.length > 0 ? (
+        {sanitizedComments.length > 0 ? (
           sanitizedComments.map((c) => (
             <div key={c._id} className="p-4">
               <div className="flex items-start justify-between gap-3">
@@ -126,15 +139,17 @@ export default function CommentsPanel({ resourceType, resourceId, mentionableUse
                   <p className="text-sm font-semibold text-gray-900 dark:text-white">{c.author?.name || 'Kullanıcı'}</p>
                   <p className="text-xs text-gray-500 dark:text-gray-400">{new Date(c.createdAt).toLocaleString('tr-TR')}</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleDelete(c._id)}
-                  className="text-xs text-red-600 dark:text-red-400 hover:underline disabled:opacity-50"
-                  disabled={deleteMutation.isPending}
-                  aria-label="Yorumu sil"
-                >
-                  Sil
-                </button>
+                {(canModerate || (viewerId && c.author?._id === viewerId)) && (
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(c._id)}
+                    className="text-xs text-red-600 dark:text-red-400 hover:underline disabled:opacity-50"
+                    disabled={deleteMutation.isPending}
+                    aria-label="Yorumu sil"
+                  >
+                    Sil
+                  </button>
+                )}
               </div>
               <div
                 className="mt-2 text-sm text-gray-800 dark:text-gray-200 rich-text-content"

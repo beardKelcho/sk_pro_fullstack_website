@@ -338,27 +338,25 @@ export const verify2FALogin = async (req: Request, res: Response) => {
       });
     }
 
-    // DB'den jti ve expiry kontrolü (replay protection)
-    const user = await User.findById(challenge.userId)
-      .select('+twoFactorSecretHash +backupCodes +pendingTwoFAChallenge');
-
-    if (!user || !user.is2FAEnabled) {
+    // The challenge fields are private. Match and consume them in one write
+    // so only the current, unexpired login can proceed to code verification.
+    const user = await User.findOneAndUpdate(
+      {
+        _id: challenge.userId,
+        isActive: true,
+        is2FAEnabled: true,
+        'pendingTwoFAChallenge.jti': challenge.jti,
+        'pendingTwoFAChallenge.expiresAt': { $gt: new Date() },
+      },
+      { $unset: { pendingTwoFAChallenge: 1 } },
+      { returnDocument: 'after' },
+    ).select('+twoFactorSecretHash +backupCodes');
+    if (!user) {
       return res.status(401).json({
         success: false,
-        message: '2FA aktif değil veya kullanıcı bulunamadı',
+        message: 'Doğrulama isteği geçersiz veya süresi dolmuş. Lütfen yeniden giriş yapın.',
       });
     }
-
-    const pending = user.pendingTwoFAChallenge;
-    if (!pending || pending.jti !== challenge.jti || pending.expiresAt < new Date()) {
-      return res.status(401).json({
-        success: false,
-        message: 'Challenge geçersiz veya zaten kullanılmış',
-      });
-    }
-
-    // Challenge'ı hemen geçersiz kıl (tek kullanımlık)
-    await User.updateOne({ _id: user._id }, { $unset: { pendingTwoFAChallenge: 1 } });
 
     let isValid = false;
 

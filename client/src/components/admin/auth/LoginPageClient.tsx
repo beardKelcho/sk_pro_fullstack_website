@@ -183,6 +183,13 @@ export default function AdminLogin() {
     }
   };
 
+  const leaveTwoFactorStep = () => {
+    setRequires2FA(false);
+    setTwoFAChallengeToken('');
+    setTwoFactorToken('');
+    setTwoFactorBackupCode('');
+  };
+
   const handle2FAVerify = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -235,6 +242,11 @@ export default function AdminLogin() {
       const errorMessage = error.response?.data?.message ||
         error.message ||
         '2FA doğrulama sırasında bir hata oluştu';
+      // The server consumes a challenge even when the code is incorrect.
+      if (error.response?.status === 401) {
+        leaveTwoFactorStep();
+        setFormData(prev => ({ ...prev, password: '' }));
+      }
       setLoginError(errorMessage);
     } finally {
       setLoading(false);
@@ -497,9 +509,7 @@ export default function AdminLogin() {
                       <button
                         type="button"
                         onClick={() => {
-                          setRequires2FA(false);
-                          setTwoFactorToken('');
-                          setTwoFactorBackupCode('');
+                          leaveTwoFactorStep();
                           setLoginError('');
                         }}
                         className="flex-1 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm font-semibold text-white/80 transition hover:bg-white/10"

@@ -65,6 +65,50 @@ describe('Kullanıcı hesabı ve kişisel aramalar', { scrollBehavior: 'center' 
     });
   });
 
+  it('iki aşamalı girişi geri alıp yeni doğrulama isteğiyle oturum açar', () => {
+    const email = 'two-step-' + Date.now() + '@example.com';
+    const password = 'Test!' + Date.now() + 'a';
+    const control = (name: string) => cy.get('[data-testid="two-factor-' + name + '"]');
+    const signIn = () => {
+      cy.get('input[name=email]').clear().type(email);
+      cy.get('input[name=password]').clear().type(password, { log: false });
+      cy.get('form button[type=submit]').click();
+      cy.get('#twoFactorBackupCode').should('be.visible');
+    };
+    cy.request('POST', api + '/users', { name: 'Test Hesap', email, password, role: 'TEKNISYEN' }).then(({ body }) => {
+      id = body.user._id;
+      cy.loginAsUser(email, password);
+    });
+    cy.intercept('POST', '**/api/two-factor/setup').as('setup');
+    cy.intercept('POST', '**/api/two-factor/verify').as('verify');
+    cy.intercept('POST', '**/api/two-factor/verify-login').as('login2');
+    cy.visit('/admin/two-factor/');
+    control('enable-button').click();
+    cy.wait('@setup', { log: false }).then(({ response }) => {
+      const codes = response?.body.backupCodes;
+      control('backup-input').type(codes[0], { log: false });
+      control('verify-submit').click();
+      cy.wait('@verify').its('response.statusCode').should('eq', 200);
+      cy.reload();
+      control('disable-button').click();
+      cy.contains('button', 'İptal').click();
+      cy.reload();
+      control('status-card').should('contain.text', '2FA Aktif');
+      cy.get('[aria-label="Profil menüsü"]').click();
+      cy.contains('header button', 'Çıkış Yap').click();
+      cy.location('pathname').should('include', '/admin/login');
+      signIn();
+      cy.contains('button', /^Geri$/).click();
+      signIn();
+      cy.get('#twoFactorBackupCode').type(codes[1], { log: false });
+      cy.contains('button', 'Doğrula ve Giriş Yap').click();
+      cy.wait('@login2', { log: false }).its('response.statusCode').should('eq', 200);
+      cy.location('pathname').should('include', '/dashboard');
+      cy.reload();
+      cy.request(api + '/auth/profile').its('body.user.email').should('eq', email);
+    });
+  });
+
   it('teknisyenin kaydettiği aramayı yeniden açar, siler ve kendi geçmişini temizler', () => {
     const term = 'Kayit' + Date.now();
     const email = term.toLowerCase() + '@example.com';

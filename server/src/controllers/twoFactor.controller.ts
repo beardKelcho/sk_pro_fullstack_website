@@ -436,6 +436,7 @@ export const verify2FALogin = async (req: Request, res: Response) => {
         name: user.name,
         email: user.email,
         role: user.role,
+        permissions: user.permissions || [],
       },
     });
   } catch (error: unknown) {

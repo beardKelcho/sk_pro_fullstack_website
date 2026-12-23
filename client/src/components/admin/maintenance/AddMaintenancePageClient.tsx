@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  getMaintenanceAssignees,
   mapFrontendMaintenancePriorityToBackend,
   useCreateMaintenance,
 } from '@/services/maintenanceService';
@@ -66,14 +67,14 @@ export default function AddMaintenance() {
     const loadOptions = async () => {
       setMetaLoading(true);
       try {
-        const [{ default: inventoryService }, { getAllUsers, getRoleLabel }] = await Promise.all([
+        const [{ default: inventoryService }, { getRoleLabel }] = await Promise.all([
           import('@/services/inventoryService'),
           import('@/services/userService'),
         ]);
 
         const [equipmentResponse, usersResponse] = await Promise.all([
           inventoryService.getItems({ page: 1, limit: 1000 }),
-          getAllUsers({ page: 1, limit: 1000 }),
+          getMaintenanceAssignees(),
         ]);
 
         const items = Array.isArray(equipmentResponse?.data) ? equipmentResponse.data : [];

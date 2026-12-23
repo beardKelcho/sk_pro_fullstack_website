@@ -9,6 +9,8 @@ const router = express.Router();
 // Tüm bakımları listele
 router.get('/', authenticate, requirePermission(Permission.MAINTENANCE_VIEW), maintenanceController.getAllMaintenances);
 
+router.get('/assignees', authenticate, requirePermission(Permission.MAINTENANCE_VIEW), maintenanceController.getMaintenanceAssignees);
+
 // Tek bir bakımın detaylarını getir
 router.get('/:id', authenticate, requirePermission(Permission.MAINTENANCE_VIEW), maintenanceController.getMaintenanceById);
 

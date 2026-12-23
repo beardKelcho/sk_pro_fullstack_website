@@ -1,5 +1,7 @@
 'use client';
 
+import { canOpenAdminPath } from '@/config/adminAccess';
+import { getStoredUser } from '@/utils/authStorage';
 import logger from '@/utils/logger';
 
 import { useEffect, useState } from 'react';
@@ -12,6 +14,7 @@ interface ProtectedRouteProps {
 }
 
 interface StoredUserLike {
+  permissions?: string[];
   role?: string;
   isActive?: boolean;
 }
@@ -21,6 +24,7 @@ export default function ProtectedRoute({ children, requiredRole }: ProtectedRout
   const pathname = usePathname();
   const normalizedPathname = pathname?.replace(/\/$/, '') || '';
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
+  const [checkedPath, setCheckedPath] = useState('');
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -37,6 +41,14 @@ export default function ProtectedRoute({ children, requiredRole }: ProtectedRout
       router.replace('/admin/login');
     };
 
+    const allowPath = (user: StoredUserLike) => {
+      if (canOpenAdminPath(normalizedPathname, user.role || '', user.permissions)) return true;
+      setIsAuthenticated(false);
+      setIsLoading(false);
+      router.replace('/admin/forbidden/');
+      return false;
+    };
+
     const checkAuth = async () => {
       try {
         if (typeof window !== 'undefined') {
@@ -46,6 +58,7 @@ export default function ProtectedRoute({ children, requiredRole }: ProtectedRout
           if (isCypress && storedUser) {
             const parsedUser = JSON.parse(storedUser) as StoredUserLike;
 
+            if (!allowPath(parsedUser)) return;
             if (requiredRole) {
               const roleHierarchy: Record<string, number> = {
                 'TEKNISYEN': 1,
@@ -72,6 +85,7 @@ export default function ProtectedRoute({ children, requiredRole }: ProtectedRout
               return;
             }
 
+            setCheckedPath(normalizedPathname);
             setIsAuthenticated(true);
             setIsLoading(false);
             return;
@@ -124,7 +138,18 @@ export default function ProtectedRoute({ children, requiredRole }: ProtectedRout
             return;
           }
 
+          const current = getStoredUser();
+          const storage = window.localStorage.getItem('user') ? window.localStorage : window.sessionStorage;
+          const id = user._id || user.id;
+          const profile = { id, _id: id, role: user.role, name: user.name, email: user.email,
+            permissions: user.permissions || [], isActive: user.isActive };
+          storage.setItem('user', JSON.stringify(profile));
+          if (current?.role !== profile.role || JSON.stringify(current?.permissions || []) !== JSON.stringify(profile.permissions)) {
+            window.dispatchEvent(new Event('admin-access-change'));
+          }
+          if (!allowPath(profile)) return;
           // Authentication başarılı
+          setCheckedPath(normalizedPathname);
           setIsAuthenticated(true);
           setIsLoading(false); // CRITICAL: Loading'i false yap, yoksa sürekli loading'de kalır!
         } else {
@@ -181,7 +206,7 @@ export default function ProtectedRoute({ children, requiredRole }: ProtectedRout
   }
 
   // Authenticated ise children'ı render et
-  if (isAuthenticated === true) {
+  if (isAuthenticated === true && checkedPath === normalizedPathname) {
     return <>{children}</>;
   }
 

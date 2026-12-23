@@ -39,7 +39,7 @@ const typePaths: Record<string, string> = {
   task: '/admin/tasks/view',
   client: '/admin/clients/view',
   user: '/admin/users/view',
-  maintenance: '/admin/maintenance',
+  maintenance: '/admin/maintenance/view',
 };
 
 export default function GlobalSearch({ isOpen, onClose }: GlobalSearchProps) {
@@ -106,7 +106,7 @@ export default function GlobalSearch({ isOpen, onClose }: GlobalSearchProps) {
   const handleResultClick = useCallback((result: SearchResult) => {
     const path = typePaths[result.type];
     if (path) {
-      router.push(result.type === 'maintenance' ? `${path}/edit?id=${encodeURIComponent(result.id)}` : `${path}?id=${encodeURIComponent(result.id)}`);
+      router.push(`${path}?id=${encodeURIComponent(result.id)}`);
       onClose();
       setQuery('');
       setSelectedIndex(-1);

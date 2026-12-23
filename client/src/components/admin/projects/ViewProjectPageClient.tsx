@@ -183,6 +183,13 @@ function ViewProjectContent() {
 
   // Projeyi yükle
   useEffect(() => {
+    let current = true;
+    setError(null);
+    setProject(null);
+    if (!projectId) {
+      setLoading(false);
+      return;
+    }
     const fetchProject = async () => {
       try {
         setLoading(true);
@@ -230,9 +237,11 @@ function ViewProjectContent() {
           updatedAt: projectData.updatedAt || new Date().toISOString()
         };
 
+        if (!current) return;
         setProject(formattedProject);
         setLoading(false);
       } catch (err) {
+        if (!current) return;
         logger.error('Proje yüklenirken hata oluştu:', err);
         setError('Proje yüklenirken bir sorun oluştu. Lütfen daha sonra tekrar deneyin.');
         setLoading(false);
@@ -240,7 +249,8 @@ function ViewProjectContent() {
     };
 
     setNote('');
-    fetchProject();
+    void fetchProject();
+    return () => { current = false; };
   }, [projectId]);
 
   // Yükleniyor durumu

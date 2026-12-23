@@ -111,6 +111,7 @@ function EditProjectContent() {
   });
 
   const [submitting, setSubmitting] = useState(false);
+  const [original, setOriginal] = useState({ name: '', description: '' });
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -138,7 +139,7 @@ function EditProjectContent() {
         const [project, customerRes, userRes] = await Promise.all([
           projectService.getProjectById(projectId),
           customerService.getAllCustomers({ page: 1, limit: 1000 }),
-          userService.getAllUsers({ page: 1, limit: 1000 }),
+          userService.getUserOptions(),
         ]);
         setCustomers(customerRes.clients || []);
         setUsers(userRes.users || []);
@@ -150,6 +151,7 @@ function EditProjectContent() {
         const teamIds = Array.isArray(project.team) ? project.team.map((t: any) => typeof t === 'string' ? t : t._id || t.id) : [];
         const equipmentIds = Array.isArray(project.equipment) ? project.equipment.map((e: any) => typeof e === 'string' ? e : e._id || e.id) : [];
 
+        setOriginal({ name: project.name || '', description: project.description || '' });
         // Form verilerini ayarla
         setFormData({
           id: project._id || project.id || '',
@@ -229,6 +231,16 @@ function EditProjectContent() {
       return false;
     }
 
+    if (formData.name !== original.name && formData.name.trim().length < 3) {
+      setError('Proje adı en az 3 karakter olmalıdır');
+      return false;
+    }
+    const description = formData.description.trim();
+    if (formData.description !== original.description && description && description.length < 10) {
+      setError('Proje açıklaması en az 10 karakter olmalıdır');
+      return false;
+    }
+
     if (!formData.customer) {
       setError('Müşteri seçmelisiniz');
       return false;
@@ -239,18 +251,8 @@ function EditProjectContent() {
       return false;
     }
 
-    if (!formData.endDate) {
-      setError('Bitiş tarihi gereklidir');
-      return false;
-    }
-
-    if (new Date(formData.endDate) < new Date(formData.startDate)) {
+    if (formData.endDate && new Date(formData.endDate) < new Date(formData.startDate)) {
       setError('Bitiş tarihi, başlangıç tarihinden önce olamaz');
-      return false;
-    }
-
-    if (!formData.location.trim()) {
-      setError('Lokasyon gereklidir');
       return false;
     }
 
@@ -261,16 +263,19 @@ function EditProjectContent() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     // Form doğrulama
-    if (!validateForm()) return;
+    if (submitting || success || !validateForm()) return;
+    setError('');
     setSubmitting(true);
     try {
       const { updateProject } = await loadProjectService();
       // API'ye gönderilecek veri - Backend formatına uygun
       const projectData = {
-        name: formData.name,
-        description: formData.description,
+        // Eski, kısa açıklamalar diğer alanların güncellenmesini engellemesin.
+        name: formData.name === original.name ? undefined : formData.name.trim(),
+        description: formData.description === original.description ? undefined : formData.description.trim(),
         client: formData.customer, // Backend'de client olarak geçiyor
         ...projectDates(formData.startDate, formData.endDate),
+        ...(!formData.endDate && { endDate: null }),
         location: formData.location,
         status: formData.status,
         team: formData.team || [],
@@ -422,7 +427,7 @@ function EditProjectContent() {
             {/* Bitiş Tarihi */}
             <div>
               <label htmlFor="endDate" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Bitiş Tarihi <span className="text-red-500">*</span>
+                Bitiş Tarihi
               </label>
               <input
                 type="date"
@@ -431,14 +436,13 @@ function EditProjectContent() {
                 value={formData.endDate}
                 onChange={handleInputChange}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:ring-[#0066CC] dark:focus:ring-primary-light focus:border-[#0066CC] dark:focus:border-primary-light dark:bg-gray-700 dark:text-white"
-                required
               />
             </div>
 
             {/* Lokasyon */}
             <div>
               <label htmlFor="location" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Lokasyon <span className="text-red-500">*</span>
+                Lokasyon
               </label>
               <input
                 type="text"
@@ -448,7 +452,6 @@ function EditProjectContent() {
                 onChange={handleInputChange}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:ring-[#0066CC] dark:focus:ring-primary-light focus:border-[#0066CC] dark:focus:border-primary-light dark:bg-gray-700 dark:text-white"
                 placeholder="Etkinlik lokasyonunu girin"
-                required
               />
             </div>
 
@@ -643,7 +646,7 @@ function EditProjectContent() {
           </Link>
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || success}
             className={`px-4 py-2 text-sm font-medium text-white bg-[#0066CC] dark:bg-primary-light hover:bg-[#0055AA] dark:hover:bg-primary rounded-md shadow-sm focus:outline-none ${submitting ? 'opacity-70 cursor-not-allowed' : ''
               }`}
           >

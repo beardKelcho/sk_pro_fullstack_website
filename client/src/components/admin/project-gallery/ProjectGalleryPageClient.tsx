@@ -1,5 +1,7 @@
 'use client';
 
+import { getStoredUserRole } from '@/utils/authStorage';
+
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { getAllImages, uploadImage, deleteImage, deleteMultipleImages, updateImage, SiteImage } from '@/services/siteImageService';
@@ -9,6 +11,7 @@ import LazyImage from '@/components/common/LazyImage';
 import logger from '@/utils/logger';
 
 export default function ProjectGalleryPage() {
+  const canManage = ['ADMIN', 'FIRMA_SAHIBI'].includes(getStoredUserRole());
   const [images, setImages] = useState<SiteImage[]>([]);
   const [loading, setLoading] = useState(true);
   const [showUploadModal, setShowUploadModal] = useState(false);
@@ -178,12 +181,12 @@ export default function ProjectGalleryPage() {
           </p>
         </div>
         <div className="flex gap-3">
-          <button
+          {canManage && <button
             onClick={() => setShowUploadModal(true)}
             className="px-4 py-2 bg-[#0066CC] dark:bg-primary-light text-white rounded-md hover:bg-[#0055AA] dark:hover:bg-primary transition-colors"
           >
             Görsel Ekle
-          </button>
+          </button>}
           {selectedImageIds.length > 0 && (
             <button
               onClick={handleBulkDelete}
@@ -254,7 +257,7 @@ export default function ProjectGalleryPage() {
       ) : (
         <>
           {/* Toplu İşlemler */}
-          {images.length > 0 && (
+          {canManage && images.length > 0 && (
             <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-4 flex items-center justify-between mb-4">
               <div className="flex items-center gap-4">
                 <label className="flex items-center gap-2 cursor-pointer">
@@ -297,14 +300,14 @@ export default function ProjectGalleryPage() {
                         }`}
                     >
                       {/* Checkbox */}
-                      <div className="absolute top-2 left-2 z-20 bg-white dark:bg-gray-800 rounded p-1 shadow-md">
+                      {canManage && <div className="absolute top-2 left-2 z-20 bg-white dark:bg-gray-800 rounded p-1 shadow-md">
                         <input
                           type="checkbox"
                           checked={isSelected}
                           onChange={() => handleSelectImage(imageId)}
                           className="w-5 h-5 text-[#0066CC] dark:text-primary-light rounded focus:ring-2 focus:ring-[#0066CC] dark:focus:ring-primary-light cursor-pointer"
                         />
-                      </div>
+                      </div>}
                       <div className="relative aspect-video bg-gray-100 dark:bg-gray-700">
                         {(() => {
                           const imageUrl = getImageUrl({ image, fallback: '' });
@@ -329,7 +332,7 @@ export default function ProjectGalleryPage() {
                         <p className="text-sm font-medium text-gray-900 dark:text-white truncate mb-3">
                           {image.originalName}
                         </p>
-                        <div className="flex gap-2">
+                        {canManage && <div className="flex gap-2">
                           <button
                             onClick={() => handleToggleActive(image)}
                             className="flex-1 px-3 py-1.5 text-xs bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-400 rounded-md hover:bg-yellow-200 dark:hover:bg-yellow-900/50 transition-colors"
@@ -349,7 +352,7 @@ export default function ProjectGalleryPage() {
                           >
                             Sil
                           </button>
-                        </div>
+                        </div>}
                       </div>
                     </div>
                   );
@@ -377,14 +380,14 @@ export default function ProjectGalleryPage() {
                         }`}
                     >
                       {/* Checkbox */}
-                      <div className="absolute top-2 left-2 z-20 bg-white dark:bg-gray-800 rounded p-1 shadow-md">
+                      {canManage && <div className="absolute top-2 left-2 z-20 bg-white dark:bg-gray-800 rounded p-1 shadow-md">
                         <input
                           type="checkbox"
                           checked={isSelected}
                           onChange={() => handleSelectImage(imageId)}
                           className="w-5 h-5 text-[#0066CC] dark:text-primary-light rounded focus:ring-2 focus:ring-[#0066CC] dark:focus:ring-primary-light cursor-pointer"
                         />
-                      </div>
+                      </div>}
                       <div className="relative aspect-video bg-gray-100 dark:bg-gray-700">
                         {(() => {
                           const imageUrl = getImageUrl({ image, fallback: '' });
@@ -413,7 +416,7 @@ export default function ProjectGalleryPage() {
                         <p className="text-sm font-medium text-gray-900 dark:text-white truncate mb-3">
                           {image.originalName}
                         </p>
-                        <div className="flex gap-2">
+                        {canManage && <div className="flex gap-2">
                           <button
                             onClick={() => handleToggleActive(image)}
                             className="flex-1 px-3 py-1.5 text-xs bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-400 rounded-md hover:bg-green-200 dark:hover:bg-green-900/50 transition-colors"
@@ -433,7 +436,7 @@ export default function ProjectGalleryPage() {
                           >
                             Sil
                           </button>
-                        </div>
+                        </div>}
                       </div>
                     </div>
                   );
@@ -452,12 +455,12 @@ export default function ProjectGalleryPage() {
                 Henüz hiç proje görseli eklenmemiş
               </p>
               <div className="mt-6">
-                <button
+                {canManage && <button
                   onClick={() => setShowUploadModal(true)}
                   className="inline-flex items-center px-4 py-2 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-[#0066CC] dark:bg-primary-light hover:bg-[#0055AA] dark:hover:bg-primary"
                 >
                   Görsel Ekle
-                </button>
+                </button>}
               </div>
             </div>
           )}

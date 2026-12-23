@@ -117,7 +117,7 @@ export default function AddProject() {
       .then(async ([customerService, userService]) => {
         const [customerData, userData] = await Promise.all([
           customerService.getAllCustomers(),
-          userService.getAllUsers(),
+          userService.getUserOptions(),
         ]);
 
         const clients = customerData.clients || [];
@@ -257,6 +257,9 @@ export default function AddProject() {
 
     // Zorunlu alanları kontrol et
     if (!formData.name.trim()) newErrors.name = 'Proje adı zorunludur';
+    else if (formData.name.trim().length < 3) newErrors.name = 'Proje adı en az 3 karakter olmalıdır';
+    const description = formData.description.trim();
+    if (description && description.length < 10) newErrors.description = 'Proje açıklaması en az 10 karakter olmalıdır';
     // Müşteri selection mutlaka ID üzerinden yapılmalı (backend ObjectId bekliyor)
     if (!formData.customer || !/^[0-9a-fA-F]{24}$/.test(formData.customer)) {
       newErrors.customerName = 'Lütfen listeden geçerli bir müşteri seçin';
@@ -286,7 +289,7 @@ export default function AddProject() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     // Form doğrulama
-    if (!validateForm()) return;
+    if (loading || success || !validateForm()) return;
     setLoading(true);
     try {
       const { createProject } = await loadProjectService();
@@ -761,6 +764,7 @@ export default function AddProject() {
                 className="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm text-gray-700 dark:text-gray-200 dark:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-500 focus:border-blue-500 dark:focus:border-blue-500 sm:text-sm"
                 placeholder="Projenin detaylarını ve kapsamını buraya girin..."
               ></textarea>
+              {errors.description && <p role="alert" className="mt-1 text-sm text-red-600">{errors.description}</p>}
             </div>
 
             {/* Notlar */}
@@ -794,7 +798,7 @@ export default function AddProject() {
           <button
             type="submit"
             data-testid="project-submit"
-            disabled={loading}
+            disabled={loading || success}
             className={`px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-md shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-gray-800 transition-colors ${loading ? 'opacity-50 cursor-not-allowed' : ''}`}
           >
             {loading ? (

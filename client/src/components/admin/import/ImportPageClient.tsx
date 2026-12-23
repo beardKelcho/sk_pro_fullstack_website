@@ -1,5 +1,7 @@
 'use client';
 
+import { usePermission } from '@/hooks/usePermission';
+import { Permission } from '@/config/permissionCore';
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'react-toastify';
@@ -7,7 +9,12 @@ import ImportModal from '@/components/admin/ImportModal';
 
 export default function ImportPage() {
   const [importModalOpen, setImportModalOpen] = useState(false);
-  const [type, setType] = useState<'projects' | 'inventory'>('projects');
+  const projects = usePermission(Permission.PROJECT_CREATE);
+  const inventory = usePermission(Permission.EQUIPMENT_CREATE);
+  const [selection, setType] = useState<'projects' | 'inventory'>('projects');
+
+  const type = !projects ? 'inventory' : !inventory ? 'projects' : selection;
+  if (!projects && !inventory) return null;
 
   return (
     <div className="space-y-6">
@@ -30,8 +37,8 @@ export default function ImportPage() {
           <div className="mt-4">
             <label htmlFor="import-type" className="mr-3">Veri türü</label>
             <select id="import-type" value={type} onChange={event => setType(event.target.value as 'projects' | 'inventory')} className="rounded border p-2 dark:bg-gray-700">
-              <option value="projects">Projeler</option>
-              <option value="inventory">Envanter</option>
+              {projects && <option value="projects">Projeler</option>}
+              {inventory && <option value="inventory">Envanter</option>}
             </select>
           </div>
           <button

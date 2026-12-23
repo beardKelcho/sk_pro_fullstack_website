@@ -3,6 +3,7 @@ import { pushNotifications, NotificationOptions } from '@/utils/pushNotification
 
 interface PushNotificationState {
   isSupported: boolean;
+  canSubscribe: boolean;
   isSubscribed: boolean;
   isLoading: boolean;
   error: string | null;
@@ -11,6 +12,7 @@ interface PushNotificationState {
 export function usePushNotifications() {
   const [state, setState] = useState<PushNotificationState>({
     isSupported: false,
+    canSubscribe: false,
     isSubscribed: false,
     isLoading: true,
     error: null,
@@ -19,11 +21,13 @@ export function usePushNotifications() {
   useEffect(() => {
     const initPushNotifications = async () => {
       try {
+        await pushNotifications.ready;
         const isSupported = pushNotifications.isSupported();
         const isSubscribed = pushNotifications.isSubscribed();
 
         setState({
           isSupported,
+          canSubscribe: pushNotifications.canSubscribe(),
           isSubscribed,
           isLoading: false,
           error: null,
@@ -31,6 +35,7 @@ export function usePushNotifications() {
       } catch (error) {
         setState({
           isSupported: false,
+          canSubscribe: false,
           isSubscribed: false,
           isLoading: false,
           error: error instanceof Error ? error.message : 'Push notification initialization failed',
@@ -53,7 +58,7 @@ export function usePushNotifications() {
           isLoading: false,
         }));
       } else {
-        throw new Error('Failed to subscribe to push notifications');
+        throw new Error('Bildirimler açılamadı. Tarayıcı iznini ve bağlantınızı kontrol edin.');
       }
     } catch (error) {
       setState(prev => ({
@@ -76,7 +81,7 @@ export function usePushNotifications() {
           isLoading: false,
         }));
       } else {
-        throw new Error('Failed to unsubscribe from push notifications');
+        throw new Error('Bildirimler kapatılamadı. Bağlantınızı kontrol edin.');
       }
     } catch (error) {
       setState(prev => ({

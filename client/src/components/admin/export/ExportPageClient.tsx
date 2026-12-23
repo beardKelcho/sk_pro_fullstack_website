@@ -1,9 +1,12 @@
 'use client';
 
+import { Permission } from '@/config/permissionCore';
+import { usePermission } from '@/hooks/usePermission';
 import React from 'react';
 import ExportMenu from '@/components/admin/ExportMenu';
 
 export default function ExportPage() {
+  const canViewUsers = usePermission(Permission.USER_VIEW);
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -63,7 +66,7 @@ export default function ExportPage() {
                   label="Dışa Aktar"
                 />
               </div>
-              <div className="border border-gray-200 dark:border-gray-700 rounded-lg p-4">
+              {canViewUsers && <div className="border border-gray-200 dark:border-gray-700 rounded-lg p-4">
                 <h3 className="font-medium text-gray-900 dark:text-white mb-2">Kullanıcılar</h3>
                 <p className="text-sm text-gray-500 dark:text-gray-400 mb-3">Tüm kullanıcı verilerini dışa aktar</p>
                 <ExportMenu
@@ -71,7 +74,7 @@ export default function ExportPage() {
                   baseFilename="users"
                   label="Dışa Aktar"
                 />
-              </div>
+              </div>}
             </div>
           </div>
         </div>

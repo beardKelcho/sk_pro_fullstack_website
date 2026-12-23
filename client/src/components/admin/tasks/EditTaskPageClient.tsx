@@ -117,8 +117,8 @@ export default function EditTaskPageClient() {
         // setUsers(usersData);
         
         // Kullanıcıları API'den çek
-        const { getAllUsers } = await import('@/services/userService');
-        const usersResponse = await getAllUsers();
+        const { getUserOptions } = await import('@/services/userService');
+        const usersResponse = await getUserOptions();
         const usersList = usersResponse.users || [];
         setUsers(usersList.map((user: any) => ({
           id: user._id || user.id || '',
@@ -177,14 +177,6 @@ export default function EditTaskPageClient() {
       newErrors.title = 'Görev başlığı gereklidir';
     }
     
-    if (!formData.description.trim()) {
-      newErrors.description = 'Görev açıklaması gereklidir';
-    }
-    
-    if (!formData.dueDate) {
-      newErrors.dueDate = 'Son tarih gereklidir';
-    }
-    
     if (!formData.assignedTo) {
       newErrors.assignedTo = 'Görev bir kişiye atanmalıdır';
     }
@@ -197,7 +189,7 @@ export default function EditTaskPageClient() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (!validateForm()) {
+    if (isSubmitting || showSuccessNotification || !validateForm()) {
       return;
     }
     
@@ -215,7 +207,7 @@ export default function EditTaskPageClient() {
         priority: (formData.priority === 'Düşük' ? 'LOW' :
                  formData.priority === 'Orta' ? 'MEDIUM' :
                  formData.priority === 'Yüksek' ? 'HIGH' : 'URGENT') as 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT',
-        dueDate: formData.dueDate + 'T23:59:59.999Z',
+        dueDate: formData.dueDate ? formData.dueDate + 'T23:59:59.999Z' : '',
         assignedTo: formData.assignedTo,
         project: formData.relatedProject || ''
       };
@@ -312,7 +304,7 @@ export default function EditTaskPageClient() {
                 {/* Görev Açıklaması */}
                 <div>
                   <label htmlFor="description" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    Görev Açıklaması <span className="text-red-500">*</span>
+                    Görev Açıklaması
                   </label>
                   <textarea
                     id="description"
@@ -450,7 +442,7 @@ export default function EditTaskPageClient() {
                 {/* Son Tarih */}
                 <div>
                   <label htmlFor="dueDate" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    Son Tarih <span className="text-red-500">*</span>
+                    Son Tarih
                   </label>
                   <input
                     type="date"
@@ -476,14 +468,14 @@ export default function EditTaskPageClient() {
               <button 
                 type="button" 
                 className="px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 rounded-md shadow-sm hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-                disabled={isSubmitting}
+                disabled={isSubmitting || showSuccessNotification}
               >
                 İptal
               </button>
             </Link>
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || showSuccessNotification}
               className="px-4 py-2 bg-[#0066CC] dark:bg-primary-light hover:bg-[#0055AA] dark:hover:bg-primary text-white rounded-md shadow-sm transition-colors disabled:opacity-70 disabled:cursor-not-allowed flex items-center"
             >
               {isSubmitting ? (

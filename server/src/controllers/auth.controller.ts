@@ -79,6 +79,7 @@ export class AuthController {
           name: result.user.name,
           email: result.user.email,
           role: result.user.role,
+          permissions: result.user.permissions || [],
         },
       });
 

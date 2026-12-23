@@ -30,8 +30,10 @@ const ProjectsSectionModal = dynamic(() => import('@/components/admin/modals/Pro
 const AboutSectionModal = dynamic(() => import('@/components/admin/modals/AboutSectionModal'), { ssr: false });
 const ContactSectionModal = dynamic(() => import('@/components/admin/modals/ContactSectionModal'), { ssr: false });
 
+type SectionId = 'hero' | 'about' | 'services' | 'contact' | 'projects';
+
 interface SectionCard {
-    id: string;
+    id: SectionId;
     icon: React.ReactNode;
     title: string;
     description: string;
@@ -41,7 +43,7 @@ interface SectionCard {
 }
 
 export default function SiteManagementPage() {
-    const [selectedSection, setSelectedSection] = useState<string | null>(null);
+    const [selectedSection, setSelectedSection] = useState<SectionId | null>(null);
 
     // Fetch all site content
     const { data: siteContent, isLoading } = useQuery({
@@ -288,26 +290,6 @@ export default function SiteManagementPage() {
                     isOpen
                     onClose={() => setSelectedSection(null)}
                 />
-            )}
-
-            {/* Placeholder for other modals */}
-            {selectedSection && selectedSection !== 'hero' && selectedSection !== 'projects' && selectedSection !== 'services' && selectedSection !== 'about' && selectedSection !== 'contact' && (
-                <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-                    <div className="bg-white dark:bg-gray-800 rounded-xl p-8 max-w-2xl w-full mx-4">
-                        <h2 className="text-2xl font-bold mb-4">
-                            {selectedSection.charAt(0).toUpperCase() + selectedSection.slice(1)} Düzenle
-                        </h2>
-                        <p className="text-gray-600 dark:text-gray-400 mb-6">
-                            Bu bölüm için içerik editörü yakında eklenecek...
-                        </p>
-                        <button
-                            onClick={() => setSelectedSection(null)}
-                            className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600"
-                        >
-                            Kapat
-                        </button>
-                    </div>
-                </div>
             )}
         </div>
     );

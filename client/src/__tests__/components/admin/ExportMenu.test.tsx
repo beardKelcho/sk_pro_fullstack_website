@@ -43,6 +43,15 @@ describe('ExportMenu Component', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    sessionStorage.setItem('user', JSON.stringify({ role: 'ADMIN' }));
+  });
+
+  afterEach(() => sessionStorage.removeItem('user'));
+
+  it('teknisyen için dışa aktarma menüsünü gizler', () => {
+    sessionStorage.setItem('user', JSON.stringify({ role: 'TEKNISYEN' }));
+    render(<ExportMenu {...defaultProps} />);
+    expect(screen.queryByText('Dışa Aktar')).not.toBeInTheDocument();
   });
 
   it('should render export button', () => {

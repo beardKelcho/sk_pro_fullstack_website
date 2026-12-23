@@ -4,6 +4,11 @@ import { handleApiError, getUserFriendlyMessage } from '@/utils/apiErrorHandler'
 import logger from '@/utils/logger';
 import { CacheStrategies } from '@/config/queryConfig';
 
+export async function getMaintenanceAssignees() {
+  const { data } = await apiClient.get<{ users: Array<{ _id: string; name: string; role: string }> }>('/maintenance/assignees');
+  return data;
+}
+
 export interface Maintenance {
   _id?: string;
   id?: string;

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { FormError } from '@/types/form';
 import { createTask } from '@/services/taskService';
@@ -37,6 +37,7 @@ interface TaskForm {
 
 export default function AddTask() {
   const router = useRouter();
+  const projectId = useSearchParams().get('project');
 
   // Form durumu
   const [formData, setFormData] = useState<TaskForm>({
@@ -69,8 +70,8 @@ export default function AddTask() {
     const fetchData = async () => {
       try {
         // Kullanıcıları API'den çek
-        const { getAllUsers } = await import('@/services/userService');
-        const usersResponse = await getAllUsers();
+        const { getUserOptions } = await import('@/services/userService');
+        const usersResponse = await getUserOptions();
         const usersList = usersResponse.users || [];
         setUsers(usersList.map((user: any) => ({
           id: user._id || user.id || '',
@@ -80,9 +81,15 @@ export default function AddTask() {
         setLoadingUsers(false);
 
         // Projeleri API'den çek
-        const { getAllProjects } = await import('@/services/projectService');
-        const projectsResponse = await getAllProjects();
-        const projectsList = projectsResponse.projects || [];
+        const { getAllProjects, getProjectById } = await import('@/services/projectService');
+        const projectsResponse = await getAllProjects({ limit: 100 });
+        const projectsList = [...(projectsResponse.projects || [])];
+        if (projectId && /^[a-f0-9]{24}$/i.test(projectId)) {
+          if (!projectsList.some(p => (p._id || p.id) === projectId)) {
+            projectsList.unshift(await getProjectById(projectId));
+          }
+          setFormData(current => ({ ...current, relatedProject: projectId }));
+        }
         setProjects(projectsList.map((project: any) => ({
           id: project._id || project.id || '',
           name: project.name || '',
@@ -108,7 +115,7 @@ export default function AddTask() {
       ...prev,
       dueDate: tomorrowFormatted
     }));
-  }, []);
+  }, [projectId]);
 
   // Form değişikliği işleyici
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
@@ -131,7 +138,9 @@ export default function AddTask() {
   const validateForm = (): boolean => {
     const newErrors: Partial<Record<keyof TaskForm, string>> = {};
 
-    // İsteğe bağlı
+    if (!formData.title.trim()) newErrors.title = 'Görev başlığı gereklidir';
+    if (!formData.assignedTo) newErrors.assignedTo = 'Görev bir kişiye atanmalıdır';
+
     if (formData.dueDate) {
       const today = new Date();
       today.setHours(0, 0, 0, 0);
@@ -151,7 +160,7 @@ export default function AddTask() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!validateForm()) {
+    if (isSubmitting || showSuccessNotification || !validateForm()) {
       return;
     }
 
@@ -396,7 +405,7 @@ export default function AddTask() {
               <button
                 type="button"
                 className="px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 rounded-md shadow-sm hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-                disabled={isSubmitting}
+                disabled={isSubmitting || showSuccessNotification}
               >
                 İptal
               </button>
@@ -404,7 +413,7 @@ export default function AddTask() {
             <button
               type="submit"
               data-testid="task-submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || showSuccessNotification}
               className="px-4 py-2 bg-[#0066CC] dark:bg-primary-light hover:bg-[#0055AA] dark:hover:bg-primary text-white rounded-md shadow-sm transition-colors disabled:opacity-70 disabled:cursor-not-allowed flex items-center"
             >
               {isSubmitting ? (

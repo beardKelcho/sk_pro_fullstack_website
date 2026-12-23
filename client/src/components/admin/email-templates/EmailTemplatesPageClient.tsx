@@ -191,6 +191,10 @@ export default function EmailTemplatesPage() {
   };
 
   const handlePreview = async () => {
+    if (!form.key.trim() || !activeContent.subject.trim() || !activeContent.html.trim()) {
+      toast.error('Önizleme için şablon anahtarını, konu ve içeriği doldurun.');
+      return;
+    }
     try {
       const data = safeJsonParse(previewDataRaw);
       const res = await previewMutation.mutateAsync({

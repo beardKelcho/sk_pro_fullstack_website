@@ -1,5 +1,7 @@
 'use client';
 
+import { useSearchParams } from 'next/navigation';
+import { getStoredUser } from '@/utils/authStorage';
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
@@ -121,6 +123,8 @@ const mapFrontendStatusToBackend = (status: string): string | undefined => {
 };
 
 export default function TaskList() {
+  const mine = useSearchParams().get('assignedToMe') === 'true';
+  const canViewUsers = usePermission(Permission.USER_VIEW);
   const canExport = usePermission(Permission.EXPORT_DATA);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [assigneeOptions, setAssigneeOptions] = useState<AssigneeOption[]>([]);
@@ -130,7 +134,10 @@ export default function TaskList() {
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
   const [selectedPriority, setSelectedPriority] = useState<string>('Tümü');
   const [selectedStatus, setSelectedStatus] = useState<string>('Tümü');
-  const [selectedAssignee, setSelectedAssignee] = useState<string>('Tümü');
+  const [selectedAssignee, setSelectedAssignee] = useState<string>(() => {
+    const me = getStoredUser();
+    return mine ? me?._id || me?.id || 'Tümü' : 'Tümü';
+  });
   const [currentPage, setCurrentPage] = useState(1);
   const [totalTasks, setTotalTasks] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
@@ -151,10 +158,21 @@ export default function TaskList() {
   }, [debouncedSearchTerm, selectedPriority, selectedStatus, selectedAssignee]);
 
   useEffect(() => {
+    const me = getStoredUser();
+    setSelectedAssignee(mine ? me?._id || me?.id || 'Tümü' : 'Tümü');
+  }, [mine]);
+
+  useEffect(() => {
+    if (!canViewUsers) {
+      const me = getStoredUser();
+      const id = me?._id || me?.id;
+      setAssigneeOptions(id ? [{ id, name: me?.name || 'Ben' }] : []);
+      return;
+    }
     const loadAssignees = async () => {
       try {
-        const { getAllUsers } = await import('@/services/userService');
-        const response = await getAllUsers({ page: 1, limit: 1000 });
+        const { getUserOptions } = await import('@/services/userService');
+        const response = await getUserOptions();
         const users = response.users || [];
         const formattedAssignees = users
           .filter((user: any) => Boolean(user?._id || user?.id))
@@ -170,9 +188,10 @@ export default function TaskList() {
     };
 
     void loadAssignees();
-  }, []);
+  }, [canViewUsers]);
 
   useEffect(() => {
+    let active = true;
     const fetchTasks = async () => {
       setLoading(true);
       setError(null);
@@ -204,19 +223,22 @@ export default function TaskList() {
           updatedAt: item.updatedAt || new Date().toISOString()
         })) : [];
 
+        if (!active) return;
         setTasks(formattedTasks);
         setTotalTasks(response.total || 0);
         setTotalPages(response.totalPages || 1);
       } catch (taskError) {
+        if (!active) return;
         logger.error('Görev yükleme hatası:', taskError);
         setError('Görevler alınamadı.');
         toast.error('Görevler yüklenirken bir hata oluştu');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
     void fetchTasks();
+    return () => { active = false; };
   }, [currentPage, debouncedSearchTerm, selectedPriority, selectedStatus, selectedAssignee]);
 
   const formatDate = (dateString: string) => {

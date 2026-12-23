@@ -117,8 +117,10 @@ export default function AddClient() {
   const validateForm = (): boolean => {
     const newErrors: Partial<Record<keyof FormData, string>> = {};
 
-    // İsteğe bağlı doğrulama (girilmişse e-posta vs formatını kontrol edebiliriz)
-    if (formData.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
+    if (!formData.name.trim()) newErrors.name = 'Müşteri adı gereklidir';
+    if (!formData.email.trim()) {
+      newErrors.email = 'E-posta adresi gereklidir';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
       newErrors.email = 'Geçerli bir e-posta adresi giriniz';
     }
 
@@ -134,7 +136,7 @@ export default function AddClient() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!validateForm()) {
+    if (isSubmitting || showSuccessNotification || !validateForm()) {
       return;
     }
 
@@ -218,7 +220,7 @@ export default function AddClient() {
                 {/* Müşteri Adı */}
                 <div>
                   <label htmlFor="name" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    Müşteri Adı
+                    Müşteri Adı *
                   </label>
                   <input
                     type="text"
@@ -258,7 +260,7 @@ export default function AddClient() {
                 {/* E-posta */}
                 <div>
                   <label htmlFor="email" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    E-posta
+                    E-posta *
                   </label>
                   <input
                     type="email"
@@ -480,14 +482,14 @@ export default function AddClient() {
               <button
                 type="button"
                 className="px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 rounded-md shadow-sm hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-                disabled={isSubmitting}
+                disabled={isSubmitting || showSuccessNotification}
               >
                 İptal
               </button>
             </Link>
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || showSuccessNotification}
               className="px-4 py-2 bg-[#0066CC] dark:bg-primary-light hover:bg-[#0055AA] dark:hover:bg-primary text-white rounded-md shadow-sm transition-colors disabled:opacity-70 disabled:cursor-not-allowed flex items-center"
             >
               {isSubmitting ? (

@@ -4,7 +4,7 @@ import axios from '@/services/api/axios';
 import { toast } from 'react-toastify';
 import { X, Save, Loader2, Upload, Grid, Video, Plus, Image as ImageIcon, Film, Images } from 'lucide-react';
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core';
-import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, rectSortingStrategy } from '@dnd-kit/sortable';
 import SortableProjectItem from '../SortableProjectItem';
 import NextImage from 'next/image';
 
@@ -386,7 +386,7 @@ const ProjectsSectionModal: React.FC<ProjectsSectionModalProps> = ({ isOpen, onC
                                                 ?.filter((p: any) => projectTypeFilter === 'all' || p.type === projectTypeFilter)
                                                 ?.map((p: any) => p._id) || []
                                         }
-                                        strategy={verticalListSortingStrategy}
+                                        strategy={rectSortingStrategy}
                                     >
                                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                                             {projectsData?.data

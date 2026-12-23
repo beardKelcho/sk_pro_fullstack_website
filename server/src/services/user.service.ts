@@ -1,3 +1,4 @@
+import { Permission, Role, rolePermissions } from '../config/permissions';
 import { User } from '../models';
 import { IUser } from '../models/User';
 import mongoose from 'mongoose';
@@ -203,7 +204,14 @@ class UserService {
         if (data.address !== undefined) user.address = data.address;
         if (data.name) user.name = data.name;
         if (data.email) user.email = data.email;
-        if (data.role) user.role = data.role as IUser['role'];
+        if (data.role && data.role !== user.role) {
+            // Legacy accounts may have every permission from the previous role stored as a grant.
+            if (data.permissions === undefined) {
+                const defaults = rolePermissions[user.role as Role] || [];
+                user.permissions = (user.permissions || []).filter(value => !defaults.includes(value as Permission));
+            }
+            user.role = data.role as IUser['role'];
+        }
         if (data.isActive !== undefined) user.isActive = data.isActive;
         if (data.permissions !== undefined) user.permissions = data.permissions;
 

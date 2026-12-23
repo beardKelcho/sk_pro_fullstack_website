@@ -41,6 +41,18 @@ export const getAllUsers = async (params?: {
   }
 };
 
+// Seçim alanlarında ilk sayfanın dışındaki kullanıcılar da bulunabilmeli.
+export const getUserOptions = async () => {
+  const limit = 100;
+  const first = await getAllUsers({ page: 1, limit });
+  const users = [...first.users];
+  for (let page = 2; page <= first.totalPages; page++) {
+    const next = await getAllUsers({ page, limit });
+    users.push(...next.users);
+  }
+  return { users };
+};
+
 export const getUserById = async (id: string): Promise<User> => {
   try {
     const res = await apiClient.get(`/users/${id}`);

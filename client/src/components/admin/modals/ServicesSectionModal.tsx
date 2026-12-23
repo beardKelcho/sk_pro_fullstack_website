@@ -4,7 +4,7 @@ import axios from '@/services/api/axios';
 import { toast } from 'react-toastify';
 import { X, Save, Loader2, Grid, Plus, Monitor, Server, Cpu, Layers, Activity } from 'lucide-react';
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core';
-import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, rectSortingStrategy } from '@dnd-kit/sortable';
 import SortableServiceItem from '../SortableServiceItem';
 
 interface ServicesSectionModalProps {
@@ -283,7 +283,7 @@ const ServicesSectionModal: React.FC<ServicesSectionModalProps> = ({ isOpen, onC
                                 >
                                     <SortableContext
                                         items={servicesData?.data?.map((s: any) => s._id) || []}
-                                        strategy={verticalListSortingStrategy}
+                                        strategy={rectSortingStrategy}
                                     >
                                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                                             {servicesData?.data?.map((service: any) => (

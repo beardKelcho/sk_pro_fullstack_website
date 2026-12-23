@@ -1,4 +1,7 @@
 'use client';
+import { usePermission } from '@/hooks/usePermission';
+import { Permission } from '@/config/permissionCore';
+
 
 import React from 'react';
 import Link from 'next/link';
@@ -11,6 +14,9 @@ interface ProjectTasksProps {
 }
 
 export default function ProjectTasks({ projectId }: ProjectTasksProps) {
+  const canAdd = usePermission(Permission.TASK_CREATE);
+  const canEdit = usePermission(Permission.TASK_UPDATE);
+  const canDelete = usePermission(Permission.TASK_DELETE);
     const { data, isLoading, error } = useTasks({ project: projectId });
     const deleteTaskMutation = useDeleteTask();
 
@@ -79,22 +85,22 @@ export default function ProjectTasks({ projectId }: ProjectTasksProps) {
         <div className="space-y-4">
             <div className="flex justify-between items-center mb-4">
                 <h3 className="text-lg font-medium text-gray-900 dark:text-white">Proje Görevleri</h3>
-                <Link href={`/admin/tasks/add?project=${projectId}`}>
+                {canAdd && <Link href={`/admin/tasks/add?project=${projectId}`}>
                     <button className="px-3 py-1.5 bg-blue-600 text-white text-sm rounded-md hover:bg-blue-700 transition-colors flex items-center">
                         <svg className="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4"></path>
                         </svg>
                         Görev Ekle
                     </button>
-                </Link>
+                </Link>}
             </div>
 
             {tasks.length === 0 ? (
                 <div className="text-center py-8 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-dashed border-gray-300 dark:border-gray-700">
                     <p className="text-gray-500 dark:text-gray-400">Bu proje için henüz görev oluşturulmamış.</p>
-                    <Link href={`/admin/tasks/add?project=${projectId}`} className="text-blue-600 hover:text-blue-800 text-sm mt-2 inline-block">
+                    {canAdd && <Link href={`/admin/tasks/add?project=${projectId}`} className="text-blue-600 hover:text-blue-800 text-sm mt-2 inline-block">
                         İlk görevi oluştur
-                    </Link>
+                    </Link>}
                 </div>
             ) : (
                 <div className="overflow-x-auto">
@@ -139,12 +145,12 @@ export default function ProjectTasks({ projectId }: ProjectTasksProps) {
                                         {task.dueDate ? new Date(task.dueDate).toLocaleDateString('tr-TR') : '-'}
                                     </td>
                                     <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                        <Link href={`/admin/tasks/edit?id=${task._id || task.id}`} className="text-indigo-600 hover:text-indigo-900 dark:text-indigo-400 dark:hover:text-indigo-300 mr-3">
+                                        {canEdit && <Link href={`/admin/tasks/edit?id=${task._id || task.id}`} className="text-indigo-600 hover:text-indigo-900 dark:text-indigo-400 dark:hover:text-indigo-300 mr-3">
                                             Düzenle
-                                        </Link>
-                                        <button onClick={() => handleDelete(task._id || task.id)} className="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300">
+                                        </Link>}
+                                        {canDelete && <button onClick={() => handleDelete(task._id || task.id)} className="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300">
                                             Sil
-                                        </button>
+                                        </button>}
                                     </td>
                                 </tr>
                             ))}

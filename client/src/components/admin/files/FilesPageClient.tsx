@@ -1,5 +1,6 @@
 'use client';
 
+import { usePermission } from '@/hooks/usePermission';
 import React, { useState, useEffect, useCallback } from 'react';
 import { toast } from 'react-toastify';
 import { Button } from '@/components/ui/Button';
@@ -44,7 +45,9 @@ const FileManagementPage: React.FC = () => {
   const latestRequest = React.useRef(0);
 
   // Dosya listesini yükle
+  const canList = usePermission(Permission.FILE_VIEW);
   const fetchFiles = useCallback(async () => {
+    if (!canList) return;
     const request = ++latestRequest.current;
     try {
       setLoading(true);
@@ -74,7 +77,7 @@ const FileManagementPage: React.FC = () => {
     } finally {
       if (request === latestRequest.current) setLoading(false);
     }
-  }, [fileType, currentPage, searchTerm]);
+  }, [canList, fileType, currentPage, searchTerm]);
 
   useEffect(() => {
     fetchFiles();
@@ -230,7 +233,7 @@ const FileManagementPage: React.FC = () => {
       </div>
 
       {/* Filters */}
-      <div className="flex gap-4 items-center">
+      {canList && <div className="flex gap-4 items-center">
         <div className="flex-1">
           <input
             type="search"
@@ -261,7 +264,7 @@ const FileManagementPage: React.FC = () => {
           <option value="videos">Videolar</option>
           <option value="general">Genel</option>
         </select>
-      </div>
+      </div>}
 
       {/* Upload Section */}
       {selectedFiles.length > 0 && (
@@ -311,7 +314,9 @@ const FileManagementPage: React.FC = () => {
 
       {/* File List */}
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow">
-        {loading ? (
+        {!canList ? (
+          <p className="p-6">Dosya yükleyebilirsiniz. Dosya listesine erişim yetkiniz yok.</p>
+        ) : loading ? (
           <div className="p-8 text-center">
             <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
             <p className="mt-2 text-gray-600 dark:text-gray-400">Yükleniyor...</p>

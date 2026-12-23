@@ -1,4 +1,7 @@
 'use client';
+import { usePermission } from '@/hooks/usePermission';
+import { Permission } from '@/config/permissionCore';
+
 
 import { moveProject, projectDate } from '@/utils/projectDates';
 import React, { useMemo, useState, useEffect, useCallback } from 'react';
@@ -89,6 +92,7 @@ const loadMaintenanceService = (() => {
 })();
 
 export default function Calendar() {
+  const canImport = usePermission(Permission.PROJECT_CREATE);
   // TÜM HOOK'LAR EN ÜSTTE, KOŞULSUZ OLARAK TANIMLANMALI (React Rules of Hooks)
   const [view, setView] = useState<'month' | 'week' | 'day'>('month');
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -833,13 +837,13 @@ export default function Calendar() {
           >
             iCal İndir
           </button>
-          <button
+          {canImport && <button
             onClick={() => { setImportErrors([]); setShowImportModal(true); }}
             className="px-3 py-1 text-sm rounded-md bg-blue-100 dark:bg-blue-800 text-blue-800 dark:text-blue-200 hover:bg-blue-200 dark:hover:bg-blue-700"
             aria-label="iCal içe aktar"
           >
             iCal İçe Aktar
-          </button>
+          </button>}
           <button
             onClick={() => setView('month')}
             className={`px-3 py-1 text-sm rounded-md ${

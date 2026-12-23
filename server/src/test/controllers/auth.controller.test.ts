@@ -78,6 +78,7 @@ describe('AuthController', () => {
         name: 'Admin User',
         email: 'admin@example.com',
         role: 'ADMIN',
+        permissions: ['task:view'],
       },
     });
 
@@ -95,6 +96,7 @@ describe('AuthController', () => {
         name: 'Admin User',
         email: 'admin@example.com',
         role: 'ADMIN',
+        permissions: ['task:view'],
       },
     });
     expect(logLoginAction).toHaveBeenCalledWith(userId, req);

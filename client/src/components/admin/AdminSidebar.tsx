@@ -3,8 +3,8 @@
 import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { getStoredUserRole } from '@/utils/authStorage';
-import { Role } from '@/config/permissionCore';
+import { canOpenAdminPath } from '@/config/adminAccess';
+import { getStoredUserPermissions, getStoredUserRole } from '@/utils/authStorage';
 import { logout } from '@/utils/logout';
 import { toast } from 'react-toastify';
 import AdminIcon, { type AdminIconName } from '@/components/admin/AdminIcon';
@@ -15,7 +15,6 @@ interface MenuItem {
   path: string;
   icon?: AdminIconName;
   submenu?: MenuItem[];
-  roles?: string[]; // Allowed roles (if defined, restricted to these)
 }
 
 // Ana menü öğeleri
@@ -34,13 +33,11 @@ const initialMenuItems: MenuItem[] = [
     title: 'Monitoring',
     path: '/admin/monitoring',
     icon: 'monitoring',
-    roles: [Role.ADMIN, Role.FIRMA_SAHIBI], // Only admin and business_owner
   },
   {
     title: 'Raporlar',
     path: '/admin/reports',
     icon: 'report',
-    roles: [Role.ADMIN, Role.FIRMA_SAHIBI, Role.PROJE_YONETICISI],
   },
   {
     title: 'Envanter',
@@ -50,6 +47,10 @@ const initialMenuItems: MenuItem[] = [
       {
         title: 'Ekipmanlar',
         path: '/admin/inventory',
+      },
+      {
+        title: 'Bakım',
+        path: '/admin/maintenance',
       },
       {
         title: 'QR Kodlar',
@@ -73,7 +74,6 @@ const initialMenuItems: MenuItem[] = [
       {
         title: 'Yeni Proje Ekle',
         path: '/admin/projects/add',
-        roles: [Role.ADMIN, Role.FIRMA_SAHIBI, Role.PROJE_YONETICISI],
       },
     ],
   },
@@ -94,7 +94,6 @@ const initialMenuItems: MenuItem[] = [
       {
         title: 'Yeni Müşteri Ekle',
         path: '/admin/clients/add',
-        roles: [Role.ADMIN, Role.FIRMA_SAHIBI, Role.PROJE_YONETICISI],
       },
     ],
   },
@@ -114,7 +113,6 @@ const initialMenuItems: MenuItem[] = [
       {
         title: 'Görev Ekle',
         path: '/admin/tasks/add',
-        roles: [Role.ADMIN, Role.FIRMA_SAHIBI, Role.PROJE_YONETICISI],
       },
     ],
   },
@@ -152,22 +150,18 @@ const initialMenuItems: MenuItem[] = [
     title: 'Kullanıcılar',
     path: '/admin/users',
     icon: 'users',
-    roles: [Role.ADMIN, Role.FIRMA_SAHIBI],
     submenu: [
       {
         title: 'Tüm Kullanıcılar',
         path: '/admin/users',
-        roles: [Role.ADMIN, Role.FIRMA_SAHIBI],
       },
       {
         title: 'Kullanıcı Ekle',
         path: '/admin/users/add',
-        roles: [Role.ADMIN, Role.FIRMA_SAHIBI],
       },
       {
         title: 'Yetki Yönetimi',
         path: '/admin/permissions',
-        roles: [Role.ADMIN, Role.FIRMA_SAHIBI],
       },
     ],
   },
@@ -211,41 +205,29 @@ interface AdminSidebarProps {
 export default function AdminSidebar({ collapsed, onToggleCollapse }: AdminSidebarProps) {
   const pathname = usePathname();
   const [openMenus, setOpenMenus] = useState<{ [key: string]: boolean }>({});
+  const [grants, setGrants] = useState<string[]>([]);
   const [userRole, setUserRole] = useState<string>('');
 
   // Kullanıcı rolünü al
   useEffect(() => {
-    setUserRole(getStoredUserRole());
+    const refresh = () => {
+      setUserRole(getStoredUserRole());
+      setGrants(getStoredUserPermissions());
+    };
+    refresh();
+    window.addEventListener('admin-access-change', refresh);
+    return () => window.removeEventListener('admin-access-change', refresh);
   }, []);
 
   // Menu items filtering
   const menuItems = useMemo(() => {
-    return initialMenuItems
-      .filter(item => {
-        // Eğer role kısıtlaması varsa kontrol et
-        if (item.roles && item.roles.length > 0) {
-          if (!userRole) return false; // Rol henüz yüklenmediyse gizle
-          return item.roles.includes(userRole);
-        }
-        return true;
-      })
-      .map(item => {
-        // Eğer alt menüsü varsa, alt menüleri de rollerine göre filtrele
-        if (item.submenu) {
-          return {
-            ...item,
-            submenu: item.submenu.filter(subItem => {
-              if (subItem.roles && subItem.roles.length > 0) {
-                if (!userRole) return false;
-                return subItem.roles.includes(userRole);
-              }
-              return true;
-            })
-          };
-        }
-        return item;
-      });
-  }, [userRole]);
+    if (!userRole) return [];
+    const canOpen = (item: MenuItem) => canOpenAdminPath(item.path, userRole, grants);
+    return initialMenuItems.filter(canOpen).map(item => ({
+      ...item,
+      submenu: item.submenu?.filter(canOpen),
+    }));
+  }, [userRole, grants]);
 
   const isActive = useCallback((path: string) => {
     if (path.includes('?')) {
@@ -323,7 +305,8 @@ export default function AdminSidebar({ collapsed, onToggleCollapse }: AdminSideb
 
       {/* Sidebar toggle buton - mobil */}
       <button
-        className="lg:hidden absolute top-3 right-3 p-1 rounded-md bg-gray-200 dark:bg-gray-700"
+        aria-label="Menüyü daralt"
+        className={`lg:hidden absolute z-20 top-3 right-3 p-1 rounded-md bg-gray-200 dark:bg-gray-700 ${collapsed ? 'hidden' : ''}`}
         onClick={onToggleCollapse}
       >
         <svg className="w-6 h-6 text-gray-600 dark:text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">

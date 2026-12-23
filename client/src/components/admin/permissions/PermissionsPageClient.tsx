@@ -99,27 +99,10 @@ export default function PermissionsPage() {
   useEffect(() => {
     if (selectedUser) {
       setSelectedRole(selectedUser.role);
-      // Kullanıcının mevcut yetkilerini yükle
-      const currentPermissions = selectedUser.permissions || [];
-      setUserPermissions(new Set(currentPermissions));
+      const defaults = rolePermissions[selectedUser.backendRole as Role] || [];
+      setUserPermissions(new Set([...defaults, ...(selectedUser.permissions || [])]));
     }
   }, [selectedUser]);
-
-  // Rol değiştiğinde o rolün yetkilerini yükle
-  useEffect(() => {
-    if (selectedRole) {
-      const roleObj = roles.find(r => r.value === selectedRole);
-      if (roleObj) {
-        const rolePermissionsList = rolePermissions[roleObj.backendValue as Role] || [];
-        // Rol yetkilerini ekle (kullanıcının özel yetkilerini koru)
-        setUserPermissions((prev) => {
-          const next = new Set(prev);
-          rolePermissionsList.forEach((perm) => next.add(perm));
-          return next;
-        });
-      }
-    }
-  }, [selectedRole]);
 
   const ensurePermissionCatalog = async () => {
     if (permissionsByCategory) {
@@ -143,8 +126,8 @@ export default function PermissionsPage() {
   const fetchUsers = async () => {
     try {
       setLoading(true);
-      const { getAllUsers, mapBackendRoleToFrontend } = await loadUserService();
-      const response = await getAllUsers();
+      const { getUserOptions, mapBackendRoleToFrontend } = await loadUserService();
+      const response = await getUserOptions();
       const usersList = response.users || response;
       const formattedUsers = Array.isArray(usersList) ? usersList.map((item: any) => ({
         id: item._id || item.id,
@@ -152,7 +135,7 @@ export default function PermissionsPage() {
         email: item.email,
         role: mapBackendRoleToFrontend(item.role),
         backendRole: item.role,
-        permissions: item.permissions || [],
+        permissions: (item.permissions || []).filter((perm: Permission) => !rolePermissions[item.role as Role]?.includes(perm)),
         isActive: item.isActive
       })) : [];
       setUsers(formattedUsers);
@@ -192,27 +175,21 @@ export default function PermissionsPage() {
 
     setUpdating(true);
     try {
-      const { updateUser, mapFrontendRoleToBackend } = await loadUserService();
-      await updateUser(selectedUser.id, {
-        role: mapFrontendRoleToBackend(selectedRole) as any,
-        permissions: Array.from(userPermissions)
+      const { updateUser, mapFrontendRoleToBackend, mapBackendRoleToFrontend } = await loadUserService();
+      const saved = await updateUser(selectedUser.id, {
+        role: mapFrontendRoleToBackend(selectedRole) as Role,
+        permissions: Array.from(userPermissions).filter(perm => !isPermissionFromRole(perm))
       });
-      
+
+      const updated = {
+        ...selectedUser,
+        role: mapBackendRoleToFrontend(saved.role),
+        backendRole: saved.role,
+        permissions: saved.permissions || []
+      };
+      setUsers(prev => prev.map(user => user.id === updated.id ? updated : user));
+      setSelectedUser(current => current?.id === updated.id ? updated : current);
       toast.success(`${selectedUser.name} kullanıcısının yetkileri güncellendi`);
-      
-      // Kullanıcı listesini güncelle
-      setUsers(prevUsers =>
-        prevUsers.map(user =>
-          user.id === selectedUser.id
-            ? {
-                ...user,
-                role: selectedRole,
-                backendRole: mapFrontendRoleToBackend(selectedRole),
-                permissions: Array.from(userPermissions)
-              }
-            : user
-        )
-      );
     } catch (error: any) {
       logger.error('Yetki güncelleme hatası:', error);
       toast.error(error.response?.data?.message || 'Yetkiler güncellenirken bir hata oluştu');

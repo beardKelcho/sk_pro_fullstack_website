@@ -1,5 +1,7 @@
 'use client';
 
+import { usePermission } from '@/hooks/usePermission';
+import { Permission } from '@/config/permissionCore';
 import logger from '@/utils/logger';
 
 import React, { useState } from 'react';
@@ -20,6 +22,9 @@ export default function ExportButton({
   className = ''
 }: ExportButtonProps) {
   const [loading, setLoading] = useState(false);
+
+  const canExport = usePermission(Permission.EXPORT_DATA);
+  if (!canExport) return null;
 
   const handleExport = async () => {
     setLoading(true);

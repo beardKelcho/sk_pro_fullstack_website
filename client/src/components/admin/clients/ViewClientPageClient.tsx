@@ -1,4 +1,6 @@
 'use client';
+import { usePermission } from '@/hooks/usePermission';
+
 import { projectDate } from '@/utils/projectDates';
 import { Suspense } from 'react';
 
@@ -37,6 +39,7 @@ interface Project {
 }
 
 function ViewClientContent() {
+  const canEdit = usePermission(Permission.CLIENT_UPDATE);
   const router = useRouter();
   const searchParams = useSearchParams();
   const clientId = (searchParams.get('id') as string);
@@ -179,14 +182,14 @@ function ViewClientContent() {
                   {client?.status === 'Active' ? 'Aktif' : 'Pasif'}
                 </span>
 
-                <Link href={`/admin/clients/edit?id=${client?.id}`}>
+                {canEdit && <Link href={`/admin/clients/edit?id=${client?.id}`}>
                   <button className="inline-flex items-center px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-md text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
                     <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path>
                     </svg>
                     Düzenle
                   </button>
-                </Link>
+                </Link>}
 
                 <button
                   onClick={() => router.push('/admin/clients')}
@@ -317,11 +320,11 @@ function ViewClientContent() {
                   </div>
 
                   <div className="mt-4">
-                    <Link href={`/admin/clients/edit?id=${client?.id}`}>
+                    {canEdit && <Link href={`/admin/clients/edit?id=${client?.id}`}>
                       <button className="w-full px-4 py-2 bg-[#0066CC] dark:bg-primary-light hover:bg-[#0055AA] dark:hover:bg-primary text-white rounded-md shadow-sm transition-colors">
                         Müşteriyi Düzenle
                       </button>
-                    </Link>
+                    </Link>}
                   </div>
                 </div>
               </div>
@@ -452,11 +455,11 @@ function ViewClientContent() {
                   </svg>
                   <h3 className="mt-2 text-lg font-medium text-gray-900 dark:text-gray-100">Not Bulunmuyor</h3>
                   <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Bu müşteri için henüz not eklenmemiş.</p>
-                  <Link href={`/admin/clients/edit?id=${client?.id}`}>
+                  {canEdit && <Link href={`/admin/clients/edit?id=${client?.id}`}>
                     <button className="mt-4 inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-[#0066CC] dark:bg-primary-light hover:bg-[#0055AA] dark:hover:bg-primary focus:outline-none">
                       Not Ekle
                     </button>
-                  </Link>
+                  </Link>}
                 </div>
               )}
             </div>

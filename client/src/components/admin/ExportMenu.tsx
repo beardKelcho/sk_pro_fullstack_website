@@ -1,5 +1,7 @@
 'use client';
 
+import { usePermission } from '@/hooks/usePermission';
+import { Permission } from '@/config/permissionCore';
 import logger from '@/utils/logger';
 
 import React, { useState } from 'react';
@@ -21,6 +23,9 @@ export default function ExportMenu({
 }: ExportMenuProps) {
   const [loading, setLoading] = useState<string | null>(null);
   const [isOpen, setIsOpen] = useState(false);
+
+  const canExport = usePermission(Permission.EXPORT_DATA);
+  if (!canExport) return null;
 
   const handleExport = async (format: 'csv' | 'excel' | 'pdf' | 'json') => {
     setLoading(format);

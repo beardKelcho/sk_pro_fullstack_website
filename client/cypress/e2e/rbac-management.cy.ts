@@ -95,10 +95,14 @@ describe('RBAC Yönetimi', () => {
         cy.visit('/admin/permissions');
         cy.contains('Kullanıcı Seçin').parent().find('select').select(id);
         cy.contains('Rol Seçin').parent().find('select').select('Teknisyen');
+        cy.get('[id="task:view"]').should('be.checked').and('be.disabled');
         cy.intercept('PUT', '**/api/users/*').as('role');
         cy.contains('button', 'Yetkileri Kaydet').click();
         cy.wait('@role').its('response.statusCode').should('eq', 200);
-        cy.request(`${api}/users/${id}`).its('body.user.role').should('eq', 'TEKNISYEN');
+        cy.request(`${api}/users/${id}`).its('body.user').then(user => {
+          expect(user.role).to.eq('TEKNISYEN');
+          expect(user.permissions).to.deep.eq([]);
+        });
         cy.request('DELETE', `${api}/users/${id}`);
       });
     });

@@ -64,37 +64,52 @@ export default function AdminLayout({
       /* no-op until SSE client loads */
     };
 
-    void import('@/utils/sseClient').then(({ connectSse }) => {
-      if (cancelled) return;
+    let sequence = 0;
+    const connect = () => {
+      const generation = ++sequence;
+      void import('@/utils/sseClient').then(({ connectSse }) => {
+        if (cancelled || generation !== sequence) return;
 
-      disconnect = connectSse({
-        url: `${apiUrl}/realtime/stream`,
-        onEvent: (evt) => {
-          if (evt.event === 'notification:new' && evt.data) {
-            queryClient.invalidateQueries({ queryKey: ['notifications'] }).catch(() => undefined);
-            queryClient.invalidateQueries({ queryKey: ['notifications', 'unread-count'] }).catch(() => undefined);
+        disconnect = connectSse({
+          url: `${apiUrl}/realtime/stream`,
+          onEvent: (evt) => {
+            if (evt.event === 'notification:new' && evt.data) {
+              queryClient.invalidateQueries({ queryKey: ['notifications'] }).catch(() => undefined);
+              queryClient.invalidateQueries({ queryKey: ['notifications', 'unread-count'] }).catch(() => undefined);
 
-            const notificationData = typeof evt.data === 'object' && evt.data !== null
-              ? evt.data as { title?: string; message?: string }
-              : null;
-            const title = notificationData?.title || 'Yeni bildirim';
-            const message = notificationData?.message || '';
-            toast.info(`${title}${message ? ` — ${message}` : ''}`, { autoClose: 4000 });
-          }
+              const notificationData = typeof evt.data === 'object' && evt.data !== null
+                ? evt.data as { title?: string; message?: string }
+                : null;
+              const title = notificationData?.title || 'Yeni bildirim';
+              const message = notificationData?.message || '';
+              toast.info(`${title}${message ? ` — ${message}` : ''}`, { autoClose: 4000 });
+            }
 
-          if (evt.event === 'monitoring:update') {
-            queryClient.invalidateQueries({ queryKey: ['monitoring'], exact: false }).catch(() => undefined);
-          }
-        },
-        onError: () => {
-          // Sessiz: offline/back-end down senaryolarında panel çalışmaya devam etmeli
-        },
-      });
-    }).catch(() => undefined);
-
+            if (evt.event === 'monitoring:update') {
+              queryClient.invalidateQueries({ queryKey: ['monitoring'], exact: false }).catch(() => undefined);
+            }
+          },
+          onError: () => {
+            // Sessiz: offline/back-end down senaryolarında panel çalışmaya devam etmeli
+          },
+        });
+      }).catch(() => undefined);
+    };
+    const stop = () => {
+      sequence++;
+      disconnect();
+    };
+    const resume = (event: PageTransitionEvent) => {
+      if (event.persisted) connect();
+    };
+    connect();
+    window.addEventListener('pagehide', stop);
+    window.addEventListener('pageshow', resume);
     return () => {
       cancelled = true;
-      disconnect();
+      window.removeEventListener('pagehide', stop);
+      window.removeEventListener('pageshow', resume);
+      stop();
     };
   }, [normalizedPathname]);
 

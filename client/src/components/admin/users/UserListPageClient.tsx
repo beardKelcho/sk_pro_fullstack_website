@@ -8,6 +8,7 @@ import logger from '@/utils/logger';
 import { toast } from 'react-toastify';
 import PermissionButton from '@/components/common/PermissionButton';
 import PermissionLink from '@/components/common/PermissionLink';
+import { usePermission } from '@/hooks/usePermission';
 import { Permission } from '@/config/permissionCore';
 import ActiveFiltersBar from '@/components/admin/ActiveFiltersBar';
 
@@ -88,6 +89,7 @@ export default function UserList() {
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [selectedUserForPassword, setSelectedUserForPassword] = useState<{ id: string; name: string } | null>(null);
 
+  const canAdd = usePermission(Permission.USER_CREATE);
   const [userRole, setUserRole] = useState<string>('');
 
   useEffect(() => {
@@ -336,14 +338,14 @@ export default function UserList() {
           <h1 className="text-2xl font-bold text-gray-800 dark:text-white">Kullanıcı Yönetimi</h1>
           <p className="mt-1 text-gray-600 dark:text-gray-300">Ekip üyelerini yönetin ve yeni kullanıcılar ekleyin</p>
         </div>
-        <Link href="/admin/users/add">
+        {canAdd && <Link href="/admin/users/add">
           <button className="px-4 py-2 bg-[#0066CC] dark:bg-primary-light hover:bg-[#0055AA] dark:hover:bg-primary text-white rounded-md shadow-sm transition-colors flex items-center">
             <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path>
             </svg>
             Yeni Kullanıcı Ekle
           </button>
-        </Link>
+        </Link>}
       </div>
 
       {error && (
@@ -438,7 +440,7 @@ export default function UserList() {
               >
                 Filtreleri Temizle
               </button>
-            ) : (
+            ) : canAdd && (
               <Link href="/admin/users/add">
                 <button className="mt-4 inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-[#0066CC] dark:bg-primary-light hover:bg-[#0055AA]">
                   Yeni Kullanıcı Ekle

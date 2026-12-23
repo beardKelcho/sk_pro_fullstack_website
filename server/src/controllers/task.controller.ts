@@ -239,7 +239,7 @@ export const updateTask = async (req: Request, res: Response) => {
     if (assignedTo) updateData.assignedTo = assignedTo;
     if (status) updateData.status = status;
     if (priority) updateData.priority = priority;
-    if (dueDate) updateData.dueDate = dueDate;
+    if (dueDate !== undefined) updateData.dueDate = dueDate === '' ? null : dueDate;
     // Query updates skip the Task save hook. Replays must keep the first completion time.
     if ((status || oldTask?.status) === 'COMPLETED') {
       if (completedDate) updateData.completedDate = completedDate;

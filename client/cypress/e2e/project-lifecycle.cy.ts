@@ -1,4 +1,4 @@
-describe('Gerçek proje kaydı', () => {
+describe('Gerçek proje kaydı', { scrollBehavior: 'center' }, () => {
   const api = Cypress.env('NEXT_PUBLIC_API_URL') || 'http://localhost:5001/api';
   let userId: string, clientId: string, projectId: string;
   afterEach(() => {
@@ -35,6 +35,10 @@ describe('Gerçek proje kaydı', () => {
     cy.get('#endDate').clear().type('2027-12-23');
     cy.get('#budget').type('12500');
     cy.get('#notes').type('İlk kayıt');
+    cy.get('#description').type('Kısa');
+    cy.get('[data-testid="project-submit"]').click();
+    cy.contains('Proje açıklaması en az 10 karakter olmalıdır').should('exist');
+    cy.get('#description').clear();
     cy.get('[data-testid="project-submit"]').click();
     cy.wait('@createProject').then(({ response }) => {
       expect(response?.statusCode).to.eq(201);
@@ -46,11 +50,15 @@ describe('Gerçek proje kaydı', () => {
       cy.visit('/admin/projects/');
       cy.contains('tr', title).should('contain', '23.12.2027').and('contain', 'Ece Test').contains('Düzenle').click();
       cy.get('#endDate').should('have.value', '2027-12-23');
+      cy.get('#description').type('Kısa');
+      cy.get('form button[type=submit]').click();
+      cy.contains('Proje açıklaması en az 10 karakter olmalıdır').should('exist');
+      cy.get('#description').clear().type('Canlı yayın projesi');
       cy.get('#budget').should('have.value', '12500').clear().type('15800');
       cy.get('#notes').should('have.value', 'İlk kayıt').clear().type('Yeni not');
       cy.get('form button[type=submit]').click();
       cy.wait('@editProject').its('response.statusCode').should('eq', 200);
-      cy.request(url).its('body.project').should('include', { budget: 15800, notes: 'Yeni not' });
+      cy.request(url).its('body.project').should('include', { budget: 15800, notes: 'Yeni not', description: 'Canlı yayın projesi' });
       cy.visit('/admin/projects/view/?id=' + projectId);
       cy.contains('button', /^Notlar$/).click();
       cy.get('#note').type('   ');

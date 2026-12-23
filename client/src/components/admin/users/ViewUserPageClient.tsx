@@ -1,4 +1,6 @@
 'use client';
+import { usePermission } from '@/hooks/usePermission';
+
 import { Suspense } from 'react';
 
 import React, { useState, useEffect } from 'react';
@@ -112,6 +114,7 @@ function UserActivity({ userId }: { userId: string }) {
 
 // Kullanıcı görüntüleme bileşeni
 function ViewUserContent() {
+  const canEdit = usePermission(Permission.USER_UPDATE);
   const searchParams = useSearchParams();
   const userId = (searchParams.get('id') as string);
   
@@ -220,17 +223,17 @@ function ViewUserContent() {
                   Kullanıcı Listesine Dön
                 </button>
               </Link>
-              <button 
+              {canEdit && <button
                 onClick={() => setShowPasswordModal(true)}
                 className="px-3 py-1.5 bg-yellow-600 dark:bg-yellow-700 text-white rounded-md text-sm hover:bg-yellow-700 dark:hover:bg-yellow-800 transition-colors"
               >
                 Şifre Değiştir
-              </button>
-              <Link href={`/admin/users/edit?id=${user.id}`}>
+              </button>}
+              {canEdit && <Link href={`/admin/users/edit?id=${user.id}`}>
                 <button className="px-3 py-1.5 bg-[#0066CC] dark:bg-primary-light text-white rounded-md text-sm hover:bg-[#0055AA] dark:hover:bg-primary transition-colors">
                   Düzenle
                 </button>
-              </Link>
+              </Link>}
             </div>
           </div>
 
@@ -294,12 +297,12 @@ function ViewUserContent() {
                             <p className="text-sm text-gray-500 dark:text-gray-400 italic">
                               Şifreler güvenlik nedeniyle hash&apos;lenmiş olarak saklanır
                             </p>
-                            <button
+                            {canEdit && <button
                               onClick={() => setShowPasswordModal(true)}
                               className="text-sm text-[#0066CC] dark:text-primary-light hover:underline"
                             >
                               Şifreyi Değiştir
-                            </button>
+                            </button>}
                           </div>
                         </div>
                         <div>

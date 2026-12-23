@@ -53,6 +53,8 @@ export default function PermissionAssignmentPanel({
                         type="checkbox"
                         id={perm.id}
                         checked={isChecked}
+                        disabled={isFromRole}
+                        title={isFromRole ? 'Bu yetki rolden gelir. Değiştirmek için rolü değiştirin.' : undefined}
                         onChange={() => onToggle(perm.id)}
                         className="mt-1 h-4 w-4 text-[#0066CC] dark:text-primary-light focus:ring-[#0066CC] dark:focus:ring-primary-light border-gray-300 rounded"
                       />

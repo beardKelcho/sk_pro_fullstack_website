@@ -1,5 +1,7 @@
 'use client';
 
+import { Permission } from '@/config/permissionCore';
+import { usePermission } from '@/hooks/usePermission';
 import React, { useRef, useState } from 'react';
 import { useVersionHistory, useRollbackVersion, VersionHistory } from '@/services/versionHistoryService';
 import { toast } from 'react-toastify';
@@ -41,6 +43,10 @@ export default function VersionHistoryModal({
   const [page, setPage] = useState(1);
   const [selectedVersion, setSelectedVersion] = useState<VersionHistory | null>(null);
   const { data, isLoading, error } = useVersionHistory(resource, resourceId, page, 20);
+  const canRollback = usePermission({
+    Equipment: Permission.EQUIPMENT_UPDATE, Project: Permission.PROJECT_UPDATE, Task: Permission.TASK_UPDATE,
+    Client: Permission.CLIENT_UPDATE, Maintenance: Permission.MAINTENANCE_UPDATE,
+  }[resource]);
   const rollbackMutation = useRollbackVersion();
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
@@ -221,7 +227,7 @@ export default function VersionHistoryModal({
                         )}
                       </div>
                       <div className="ml-4 flex-shrink-0">
-                        {(page > 1 || version.version !== versions[0]?.version) && (
+                        {canRollback && (page > 1 || version.version !== versions[0]?.version) && (
                           <button
                             onClick={() => handleRollback(version.version)}
                             disabled={rollbackMutation.isPending}

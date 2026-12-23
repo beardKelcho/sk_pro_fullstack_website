@@ -1,4 +1,6 @@
 'use client';
+import { usePermission } from '@/hooks/usePermission';
+
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
@@ -16,6 +18,8 @@ const statusColors = {
 };
 
 export default function CustomerList() {
+  const canEdit = usePermission(Permission.CLIENT_UPDATE);
+  const canDelete = usePermission(Permission.CLIENT_DELETE);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -289,12 +293,12 @@ export default function CustomerList() {
                               Görüntüle
                             </button>
                           </Link>
-                          <Link href={`/admin/customers/edit?id=${customer.id}`}>
+                          {canEdit && <Link href={`/admin/customers/edit?id=${customer.id}`}>
                             <button className="text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white">
                               Düzenle
                             </button>
-                          </Link>
-                          <button
+                          </Link>}
+                          {canDelete && <button
                             onClick={() => {
                               setCustomerToDelete(customer.id || null);
                               setShowDeleteModal(true);
@@ -302,7 +306,7 @@ export default function CustomerList() {
                             className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300"
                           >
                             Sil
-                          </button>
+                          </button>}
                         </div>
                       </td>
                     </tr>

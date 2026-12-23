@@ -1,5 +1,7 @@
 'use client';
 
+import { getStoredUserRole } from '@/utils/authStorage';
+
 import { toast } from 'react-toastify';
 import React, { useState } from 'react';
 import { useSiteImages, useUploadSiteImage, useDeleteSiteImage, useDeleteMultipleSiteImages, SiteImage } from '@/hooks/useSiteContent';
@@ -8,6 +10,7 @@ import UploadZone from '@/components/admin/media/UploadZone';
 import { LayoutGrid, Image as ImageIcon, Layers, Trash2 } from 'lucide-react';
 
 export default function SiteImagesPage() {
+  const canManage = ['ADMIN', 'FIRMA_SAHIBI'].includes(getStoredUserRole());
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [uploadCategory, setUploadCategory] = useState<SiteImage['category']>('project');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -95,7 +98,7 @@ export default function SiteImagesPage() {
           <p className="text-gray-500 dark:text-gray-400 mt-1">Görsel ve video içeriklerinizi yönetin.</p>
         </div>
 
-        <div className="flex items-center gap-3">
+        {canManage && <div className="flex items-center gap-3">
           <select
             aria-label="Yükleme hedefi"
             value={uploadCategory}
@@ -107,11 +110,11 @@ export default function SiteImagesPage() {
             <option value="hero">Yükleme Hedefi: Hero</option>
             <option value="other">Yükleme Hedefi: Diğer</option>
           </select>
-        </div>
+        </div>}
       </div>
 
       {/* Upload Section */}
-      <UploadZone onUpload={handleUpload} isUploading={isUploading} />
+      {canManage && <UploadZone onUpload={handleUpload} isUploading={isUploading} />}
 
       {/* Toolbar & Filter */}
       <div className="flex flex-col sm:flex-row justify-between items-center gap-4 border-b border-gray-200 dark:border-gray-800 pb-4">
@@ -134,7 +137,7 @@ export default function SiteImagesPage() {
         </div>
 
         {/* Action Buttons */}
-        <div className="flex items-center gap-2">
+        {canManage && <div className="flex items-center gap-2">
           {isSelectionMode && selectedIds.size > 0 && (
             <button
               onClick={handleDeleteSelected}
@@ -154,7 +157,7 @@ export default function SiteImagesPage() {
           >
             {isSelectionMode ? 'Vazgeç' : 'Seçim Yap'}
           </button>
-        </div>
+        </div>}
       </div>
 
       {/* Results Info */}
@@ -170,7 +173,7 @@ export default function SiteImagesPage() {
             asset={img}
             isSelected={selectedIds.has(img.id || img._id || '')}
             onToggleSelect={toggleSelect}
-            onDelete={handleDelete}
+            onDelete={canManage ? handleDelete : undefined}
             selectionMode={isSelectionMode}
           />
         ))}

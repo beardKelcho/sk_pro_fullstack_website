@@ -397,7 +397,7 @@ export default function ProjectsPage() {
           ) : (
             <div
               ref={parentRef}
-              className="h-[600px] overflow-auto relative custom-scrollbar"
+              className="h-[600px] overflow-auto scroll-pt-16 relative custom-scrollbar"
             >
               <table className="w-full text-left border-collapse">
                 <thead className="bg-gray-50 dark:bg-gray-700/50 text-gray-700 dark:text-gray-300 uppercase text-xs font-semibold sticky top-0 z-10 shadow-sm">

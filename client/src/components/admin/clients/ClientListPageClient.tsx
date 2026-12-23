@@ -1,4 +1,6 @@
 'use client';
+import { usePermission } from '@/hooks/usePermission';
+
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
@@ -40,6 +42,8 @@ const industryOptions = [
 ];
 
 export default function ClientList() {
+  const canEdit = usePermission(Permission.CLIENT_UPDATE);
+  const canDelete = usePermission(Permission.CLIENT_DELETE);
   const [clients, setClients] = useState<Client[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedIndustry, setSelectedIndustry] = useState('Tümü');
@@ -316,12 +320,12 @@ export default function ClientList() {
                             Görüntüle
                           </button>
                         </Link>
-                        <Link href={`/admin/clients/edit?id=${client.id}`}>
+                        {canEdit && <Link href={`/admin/clients/edit?id=${client.id}`}>
                           <button className="text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white">
                             Düzenle
                           </button>
-                        </Link>
-                        <button
+                        </Link>}
+                        {canDelete && <button
                           onClick={() => {
                             setClientToDelete(client.id);
                             setShowDeleteModal(true);
@@ -329,7 +333,7 @@ export default function ClientList() {
                           className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300"
                         >
                           Sil
-                        </button>
+                        </button>}
                       </div>
                     </td>
                   </tr>

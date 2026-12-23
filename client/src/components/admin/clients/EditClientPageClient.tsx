@@ -186,25 +186,10 @@ function EditClientContent() {
       newErrors.name = 'Müşteri adı gereklidir';
     }
 
-    // Legacy support: contactPerson required? Maybe relax if contacts array is present?
-    // Let's keep it required for now as backend might require it or not.
-    if (!formData.contactPerson.trim()) {
-      // If we treat contactPerson as "Primary Contact Name", keep it.
-      newErrors.contactPerson = 'İletişim kişisi gereklidir';
-    }
-
     if (!formData.email.trim()) {
       newErrors.email = 'E-posta adresi gereklidir';
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
       newErrors.email = 'Geçerli bir e-posta adresi giriniz';
-    }
-
-    if (!formData.phone.trim()) {
-      newErrors.phone = 'Telefon numarası gereklidir';
-    }
-
-    if (!formData.address.trim()) {
-      newErrors.address = 'Adres gereklidir';
     }
 
     setErrors(newErrors);
@@ -331,7 +316,7 @@ function EditClientContent() {
                       {/* İletişim Kişisi */}
                       <div>
                         <label htmlFor="contactPerson" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                          İletişim Kişisi <span className="text-red-500">*</span>
+                          İletişim Kişisi
                         </label>
                         <input
                           type="text"
@@ -371,14 +356,13 @@ function EditClientContent() {
                       {/* Telefon */}
                       <div>
                         <label htmlFor="phone" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                          Telefon <span className="text-red-500">*</span>
+                          Telefon
                         </label>
                         <PhoneInput
                           id="phone"
                           name="phone"
                           value={formData.phone}
                           onChange={(value) => setFormData(prev => ({ ...prev, phone: value }))}
-                          required
                           error={errors.phone}
                           className="bg-gray-50 dark:bg-gray-900/50"
                         />
@@ -394,7 +378,7 @@ function EditClientContent() {
                       {/* Detaylı Adres */}
                       <div>
                         <label htmlFor="address" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                          Detaylı Adres <span className="text-red-500">*</span>
+                          Detaylı Adres
                         </label>
                         <textarea
                           id="address"

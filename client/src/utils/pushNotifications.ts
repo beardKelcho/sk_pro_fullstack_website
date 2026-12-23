@@ -28,6 +28,8 @@ export interface NotificationOptions {
 }
 
 interface PushNotificationClient {
+  ready: Promise<void>;
+  canSubscribe: () => boolean;
   subscribe: () => Promise<boolean>;
   unsubscribe: () => Promise<boolean>;
   showNotification: (options: NotificationOptions) => Promise<void>;
@@ -41,8 +43,14 @@ class PushNotificationService implements PushNotificationClient {
   private subscription: globalThis.PushSubscription | null = null;
   private vapidPublicKey: string | null = null;
 
+  readonly ready: Promise<void>;
+
+  canSubscribe() {
+    return Boolean(this.vapidPublicKey && this.swRegistration);
+  }
+
   private constructor() {
-    this.init();
+    this.ready = this.init();
   }
 
   static getInstance(): PushNotificationService {
@@ -142,8 +150,8 @@ class PushNotificationService implements PushNotificationClient {
         applicationServerKey: applicationServerKey as BufferSource,
       });
 
-      this.subscription = subscription;
       await this.updateSubscriptionOnServer(subscription);
+      this.subscription = subscription;
       return true;
     } catch (error) {
       logger.error('Push notification subscription failed:', error);
@@ -157,9 +165,9 @@ class PushNotificationService implements PushNotificationClient {
       if (!this.subscription) return false;
 
       const endpoint = this.subscription.endpoint;
+      await this.deleteSubscriptionFromServer(endpoint);
       await this.subscription.unsubscribe();
       this.subscription = null;
-      await this.deleteSubscriptionFromServer(endpoint);
       return true;
     } catch (error) {
       logger.error('Push notification unsubscription failed:', error);
@@ -188,34 +196,22 @@ class PushNotificationService implements PushNotificationClient {
   }
 
   private async updateSubscriptionOnServer(subscription: globalThis.PushSubscription): Promise<void> {
-    try {
-      const subscriptionData: PushSubscriptionData = {
-        endpoint: subscription.endpoint,
-        keys: {
-          p256dh: this.arrayBufferToBase64(subscription.getKey('p256dh')),
-          auth: this.arrayBufferToBase64(subscription.getKey('auth')),
-        },
-      };
+    const subscriptionData: PushSubscriptionData = {
+      endpoint: subscription.endpoint,
+      keys: {
+        p256dh: this.arrayBufferToBase64(subscription.getKey('p256dh')),
+        auth: this.arrayBufferToBase64(subscription.getKey('auth')),
+      },
+    };
 
-      await apiClient.post('/push/subscribe', {
-        ...subscriptionData,
-        userAgent: typeof window !== 'undefined' ? navigator.userAgent : undefined,
-      });
-    } catch (error) {
-      if (process.env.NODE_ENV === 'development') {
-        logger.error('Update subscription on server failed:', error);
-      }
-    }
+    await apiClient.post('/push/subscribe', {
+      ...subscriptionData,
+      userAgent: typeof window !== 'undefined' ? navigator.userAgent : undefined,
+    });
   }
 
   private async deleteSubscriptionFromServer(endpoint?: string): Promise<void> {
-    try {
-      await apiClient.post('/push/unsubscribe', endpoint ? { endpoint } : {});
-    } catch (error) {
-      if (process.env.NODE_ENV === 'development') {
-        logger.error('Delete subscription from server failed:', error);
-      }
-    }
+    await apiClient.post('/push/unsubscribe', endpoint ? { endpoint } : {});
   }
 
   private arrayBufferToBase64(buf: ArrayBuffer | null): string {
@@ -263,6 +259,8 @@ class PushNotificationService implements PushNotificationClient {
 
 // Singleton instance only if on client, otherwise null/mock or handle in usage
 const pushNotificationServiceStub: PushNotificationClient = {
+  ready: Promise.resolve(),
+  canSubscribe: () => false,
   subscribe: async () => false,
   unsubscribe: async () => false,
   showNotification: async (_options: NotificationOptions) => undefined,
@@ -276,6 +274,8 @@ export const pushNotificationService: PushNotificationClient = typeof window !==
 
 // Push notification için yardımcı fonksiyonlar
 export const pushNotifications = {
+  ready: pushNotificationService.ready,
+  canSubscribe: () => pushNotificationService.canSubscribe(),
   subscribe: () => pushNotificationService.subscribe(),
   unsubscribe: () => pushNotificationService.unsubscribe(),
   show: (options: NotificationOptions) => pushNotificationService.showNotification(options),

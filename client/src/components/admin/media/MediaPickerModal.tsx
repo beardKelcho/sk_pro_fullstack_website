@@ -75,6 +75,7 @@ const MediaPickerModal: React.FC<MediaPickerModalProps> = ({
                         </p>
                     </div>
                     <button
+                        aria-label="Medya seçiciyi kapat"
                         onClick={onClose}
                         className="p-2 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-full transition-colors text-gray-500"
                     >

@@ -1,8 +1,9 @@
 import { Request, Response } from 'express';
-import { Equipment, Maintenance } from '../models';
+import { Equipment, Maintenance, User } from '../models';
 import mongoose from 'mongoose';
 import logger from '../utils/logger';
 import maintenanceService from '../services/maintenance.service';
+import { Permission, hasPermission } from '../config/permissions';
 import { AppError } from '../types/common';
 
 function maintenanceError(res: Response, error: unknown, message: string) {
@@ -12,6 +13,25 @@ function maintenanceError(res: Response, error: unknown, message: string) {
   }
   return res.status(500).json({ success: false, message });
 }
+
+// Do not require access to the full user directory to assign maintenance.
+export const getMaintenanceAssignees = async (req: Request, res: Response) => {
+  try {
+    const user = req.user;
+    if (!user || ![Permission.MAINTENANCE_CREATE, Permission.MAINTENANCE_UPDATE].some(
+      permission => hasPermission(user.role, permission, user.permissions)
+    )) {
+      return res.status(403).json({ success: false, message: 'Bakım atama yetkiniz yok.' });
+    }
+    const users = await User.find({
+      isActive: true,
+      ...(req.user?.role === 'ADMIN' ? {} : { role: { $ne: 'ADMIN' } }),
+    }).select('_id name role').sort({ name: 1 }).lean();
+    res.json({ success: true, users });
+  } catch (error) {
+    maintenanceError(res, error, 'Bakım sorumluları yüklenemedi');
+  }
+};
 
 // Tüm bakımları listele
 export const getAllMaintenances = async (req: Request, res: Response) => {

@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
+  getMaintenanceAssignees,
   getMaintenanceById,
   mapBackendMaintenancePriorityToFrontend,
   mapFrontendMaintenancePriorityToBackend,
@@ -69,14 +70,14 @@ export default function EditMaintenancePageClient() {
   useEffect(() => {
     const loadOptions = async () => {
       try {
-        const [{ default: inventoryService }, { getAllUsers, getRoleLabel }] = await Promise.all([
+        const [{ default: inventoryService }, { getRoleLabel }] = await Promise.all([
           import('@/services/inventoryService'),
           import('@/services/userService'),
         ]);
 
         const [equipmentResponse, usersResponse] = await Promise.all([
           inventoryService.getItems({ page: 1, limit: 1000 }),
-          getAllUsers({ page: 1, limit: 1000 }),
+          getMaintenanceAssignees(),
         ]);
 
         const items = Array.isArray(equipmentResponse?.data) ? equipmentResponse.data : [];

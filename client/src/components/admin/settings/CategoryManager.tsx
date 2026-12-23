@@ -1,9 +1,14 @@
+import { usePermission } from '@/hooks/usePermission';
+import { Permission } from '@/config/permissionCore';
 import React, { useState, useEffect } from 'react';
 import inventoryService, { Category } from '@/services/inventoryService';
 import { toast } from 'react-toastify';
 import { Pencil, Trash2, Plus, X, Save } from 'lucide-react';
 
 export default function CategoryManager() {
+  const canAdd = usePermission(Permission.EQUIPMENT_CREATE);
+  const canEdit = usePermission(Permission.EQUIPMENT_UPDATE);
+  const canDelete = usePermission(Permission.EQUIPMENT_DELETE);
     const [categories, setCategories] = useState<Category[]>([]);
     const [loading, setLoading] = useState(false);
     const [editingId, setEditingId] = useState<string | null>(null);
@@ -76,12 +81,12 @@ export default function CategoryManager() {
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
             <div className="flex justify-between items-center mb-6">
                 <h2 className="text-lg font-bold text-gray-900 dark:text-white">Kategori Yönetimi</h2>
-                <button
+                {canAdd && <button
                     onClick={() => setIsAdding(true)}
                     className="flex items-center gap-2 text-sm text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 font-medium"
                 >
                     <Plus className="w-4 h-4" /> Yeni Kategori
-                </button>
+                </button>}
             </div>
 
             {isAdding && (
@@ -146,20 +151,20 @@ export default function CategoryManager() {
                                 <>
                                     <span className="text-gray-700 dark:text-gray-200 font-medium text-sm">{cat.name}</span>
                                     <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                        <button
+                                        {canEdit && <button
                                             onClick={() => startEdit(cat)}
                                             className="text-blue-600 hover:text-blue-700 p-1"
                                             title="Düzenle"
                                         >
                                             <Pencil className="w-4 h-4" />
-                                        </button>
-                                        <button
+                                        </button>}
+                                        {canDelete && <button
                                             onClick={() => handleDelete(cat._id)}
                                             className="text-red-600 hover:text-red-700 p-1"
                                             title="Sil"
                                         >
                                             <Trash2 className="w-4 h-4" />
-                                        </button>
+                                        </button>}
                                     </div>
                                 </>
                             )}

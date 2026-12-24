@@ -9,11 +9,13 @@ import inventoryService, { type InventoryItem } from '@/services/inventoryServic
 
 interface EquipmentSelectorProps {
     selectedEquipment: string[];
+    quantities?: Record<string, number | ''>;
+    onQuantityChange?: (id: string, quantity: number | '') => void;
     onItemsChange?: (items: Record<string, InventoryItem>) => void;
     onSelectionChange: (ids: string[]) => void;
 }
 
-export default function EquipmentSelector({ selectedEquipment, onSelectionChange, onItemsChange }: EquipmentSelectorProps) {
+export default function EquipmentSelector({ selectedEquipment, onSelectionChange, onItemsChange, quantities, onQuantityChange }: EquipmentSelectorProps) {
     const scan = useScanQRCode();
     const [searchTerm, setSearchTerm] = useState('');
     const [activeCategory, setActiveCategory] = useState<string>('all');
@@ -262,6 +264,20 @@ export default function EquipmentSelector({ selectedEquipment, onSelectionChange
                                             {item?.name || 'Yükleniyor...'}
                                         </div>
                                         <div className="text-xs text-gray-500">{item?.serialNumber || id.slice(-6)}</div>
+                                        {quantities && onQuantityChange && (quantities[id] === undefined ? (
+                                            <div className="text-xs text-gray-600 dark:text-gray-300">Projede · {item?.quantity ?? '…'} adet</div>
+                                        ) : item?.trackingType !== 'SERIALIZED' && (
+                                            <label className="mt-1 flex items-center gap-1 text-xs text-gray-700 dark:text-gray-200">
+                                                Adet
+                                                <input type="number" min={1} max={item?.quantity} step={1} required
+                                                    aria-label={`${item?.name || 'Ekipman'} çıkış adedi`}
+                                                    value={quantities[id]}
+                                                    onChange={event => onQuantityChange(id, event.target.value === '' ? '' : event.target.valueAsNumber)}
+                                                    onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}
+                                                    className="w-16 rounded border px-1 py-1 text-sm dark:bg-gray-800" />
+                                                / {item?.quantity ?? '…'}
+                                            </label>
+                                        ))}
                                     </div>
                                     <button
                                         type="button"

@@ -1,25 +1,9 @@
-import nodemailer from 'nodemailer';
+import { createEmailTransporter } from '../config/email.config';
 import logger from './logger';
 import { escapeHtml, renderEmailTemplate } from './emailTemplateRenderer';
 import { buildClientUrl } from '../config/clientOrigins';
 
 const formatDateTr = (d?: Date) => (d ? new Date(d).toLocaleDateString('tr-TR') : '');
-
-// Email transporter oluştur
-const createTransporter = () => {
-  // SMTP konfigürasyonu
-  const transporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST || 'smtp.gmail.com',
-    port: parseInt(process.env.SMTP_PORT || '587'),
-    secure: process.env.SMTP_SECURE === 'true', // true for 465, false for other ports
-    auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASSWORD,
-    },
-  });
-
-  return transporter;
-};
 
 // Email gönderme fonksiyonu
 export const sendEmail = async (
@@ -30,13 +14,8 @@ export const sendEmail = async (
   attachments?: Array<{ filename: string; content: Buffer; contentType?: string }>
 ): Promise<boolean> => {
   try {
-    // SMTP ayarları yoksa email gönderme
-    if (!process.env.SMTP_USER || !process.env.SMTP_PASSWORD) {
-      logger.warn('SMTP ayarları yapılandırılmamış, email gönderilmedi');
-      return false;
-    }
-
-    const transporter = createTransporter();
+    const transporter = createEmailTransporter();
+    if (!transporter) return false;
 
     const mailOptions = {
       from: `"SK Production" <${process.env.SMTP_USER}>`,

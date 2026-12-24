@@ -47,6 +47,7 @@ interface ProjectFormData {
   budget: string; // String olarak alıp, işlerken sayıya çevireceğiz
   team: string[];
   equipment: string[];
+  equipmentQuantities: Record<string, number | ''>;
   notes: string;
 }
 
@@ -97,6 +98,7 @@ export default function AddProject() {
     budget: '',
     team: [],
     equipment: [],
+    equipmentQuantities: {},
     notes: ''
   });
 
@@ -309,7 +311,8 @@ export default function AddProject() {
                     'CANCELLED'
         ) as 'PENDING_APPROVAL' | 'APPROVED' | 'ACTIVE' | 'ON_HOLD' | 'COMPLETED' | 'CANCELLED',
         team: formData.team && formData.team.length > 0 ? formData.team : [],
-        equipment: formData.equipment && formData.equipment.length > 0 ? formData.equipment : [],
+        equipment: formData.equipment,
+        equipmentQuantities: formData.equipmentQuantities,
         contactPerson: formData.contactPerson,
         contactEmail: formData.contactEmail,
         contactPhone: formData.contactPhone,
@@ -743,10 +746,18 @@ export default function AddProject() {
               </label>
               <EquipmentSelector
                 selectedEquipment={formData.equipment}
-                onSelectionChange={(ids) => setFormData(prev => ({ ...prev, equipment: ids }))}
+                quantities={formData.equipmentQuantities}
+                onQuantityChange={(id, quantity) => setFormData(prev => ({
+                  ...prev, equipmentQuantities: { ...prev.equipmentQuantities, [id]: quantity }
+                }))}
+                onSelectionChange={ids => setFormData(prev => ({
+                  ...prev, equipment: ids,
+                  equipmentQuantities: Object.fromEntries(ids
+                    .map(id => [id, prev.equipmentQuantities[id] ?? 1]))
+                }))}
               />
               <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                Projeye atamak istediğiniz ekipmanları seçin veya QR kod ile ekleyin.
+                Listeden seçin veya QR okutun. Kaydettiğinizde seçtiğiniz adet stoktan düşer. Tekrar okutmak iade yapmaz.
               </p>
             </div>
 

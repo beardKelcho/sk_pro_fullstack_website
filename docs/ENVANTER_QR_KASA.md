@@ -13,6 +13,14 @@
 
 Toplu stok etiketi tek bir fiziksel parçayı ayırt etmez. Her parçanın ayrı izlenmesi gerekiyorsa seri numaralı takip kullanın. İadesi yapılmış ve silinmiş geçici bir satırın eski etiketi artık çözülemiyorsa ana stok kartından yeniden basın.
 
+## Aynı QR kodu tekrar okutunca ne olur?
+
+- Envanterde okutma kartı açar. Depoya giriş veya çıkış yapmaz.
+- Yeni proje veya proje düzenleme formunda ilk okutma, müsait ekipmanı seçer. Adetli stokta başlangıç değeri 1’dir. Kaydetmeden yapılan ikinci okutma seçim ve miktarı korur. Kaydetmek seçilen adedi projeye aktarır.
+- Kaydedilmiş projeyi yeniden açtığınızda mevcut satırda projedeki miktar görünür. Aynı toplu stok etiketini yeniden okutursanız depoda müsait miktar olması koşuluyla **ek çıkış** seçebilirsiniz. Eklenen miktar kaydedildiğinde mevcut proje satırıyla birleşir. Seri numaralı bir cihaz kullanımdayken ikinci defa çıkamaz.
+- Düzenleme formunda projedeki mevcut satırı kaldırıp kaydetmek o satırın tamamını iade eder. Henüz kaydedilmemiş seçimi kaldırmak stok hareketi yapmaz. Başka bir kullanıcı proje stoğunu değiştirdiyse eski form reddedilir.
+- Erken, kısmi, hasarlı veya kayıp iadeyi **Envanter → İade Al** üzerinden yapın. Hasarlı ekipman için bildiren kullanıcıya onarım kaydı açılır. Kayıp miktar depoda görünmez. Projeyi kapatmadan veya iptal etmeden önce hasar ve kayıpları bildirin. Kapanışta henüz projedeki miktar sağlam kabul edilerek otomatik iade edilir.
+
 ## Kasa nasıl kullanılır?
 
 1. Yeni kasa oluşturun ve ekipman adetlerini girin. Bekleyen kasa rezervasyon yapmaz. Proje daha sonra da seçilebilir.

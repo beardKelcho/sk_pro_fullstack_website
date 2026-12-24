@@ -41,6 +41,7 @@ interface FormData {
   budget: number;
   team: string[];
   equipment: string[];
+  equipmentQuantities: Record<string, number | ''>;
   notes: string;
 }
 
@@ -107,11 +108,12 @@ function EditProjectContent() {
     budget: 0,
     team: [],
     equipment: [],
+    equipmentQuantities: {},
     notes: ''
   });
 
   const [submitting, setSubmitting] = useState(false);
-  const [original, setOriginal] = useState({ name: '', description: '' });
+  const [original, setOriginal] = useState({ name: '', description: '', equipment: {} as Record<string, number> });
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -151,7 +153,9 @@ function EditProjectContent() {
         const teamIds = Array.isArray(project.team) ? project.team.map((t: any) => typeof t === 'string' ? t : t._id || t.id) : [];
         const equipmentIds = Array.isArray(project.equipment) ? project.equipment.map((e: any) => typeof e === 'string' ? e : e._id || e.id) : [];
 
-        setOriginal({ name: project.name || '', description: project.description || '' });
+        const snapshot = Object.fromEntries((project.equipment || []).map((item: any, index: number) =>
+          [equipmentIds[index], item.quantity ?? 1]));
+        setOriginal({ name: project.name || '', description: project.description || '', equipment: snapshot });
         // Form verilerini ayarla
         setFormData({
           id: project._id || project.id || '',
@@ -165,6 +169,7 @@ function EditProjectContent() {
           budget: project.budget || 0,
           team: teamIds,
           equipment: equipmentIds,
+          equipmentQuantities: {},
           notes: project.notes || ''
         });
 
@@ -279,7 +284,9 @@ function EditProjectContent() {
         location: formData.location,
         status: formData.status,
         team: formData.team || [],
-        equipment: formData.equipment || [],
+        equipment: formData.equipment,
+        equipmentQuantities: formData.equipmentQuantities,
+        expectedEquipment: original.equipment,
         notes: formData.notes,
         budget: canViewBudget ? formData.budget : undefined
       };
@@ -552,11 +559,19 @@ function EditProjectContent() {
               <div className="bg-gray-50 dark:bg-gray-900/50 rounded-lg p-1 border border-gray-200 dark:border-gray-700">
                 <EquipmentSelector
                   selectedEquipment={formData.equipment}
-                  onSelectionChange={(ids) => setFormData(prev => ({ ...prev, equipment: ids }))}
+                  quantities={formData.equipmentQuantities}
+                  onQuantityChange={(id, quantity) => setFormData(prev => ({
+                    ...prev, equipmentQuantities: { ...prev.equipmentQuantities, [id]: quantity }
+                  }))}
+                  onSelectionChange={ids => setFormData(prev => ({
+                    ...prev, equipment: ids,
+                    equipmentQuantities: Object.fromEntries(ids.filter(id => !(id in original.equipment))
+                      .map(id => [id, prev.equipmentQuantities[id] ?? 1]))
+                  }))}
                 />
               </div>
               <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-                Seçilen Ekipmanlar: {formData.equipment.length}
+                Aynı toplu stok etiketini tekrar seçmek ek çıkış yapar. Mevcut satırı kaldırıp kaydederseniz o satırın tamamı iade edilir. Kısmi, hasarlı veya kayıp iade için Envanter ekranını kullanın.
               </p>
             </div>
           </div>

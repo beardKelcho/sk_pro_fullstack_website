@@ -88,6 +88,7 @@ export const updateProject = async (id: string, data: Partial<Project> & { appen
   } catch (error) {
     const apiError = handleApiError(error);
     logger.error('updateProject error:', apiError);
+    if (apiError.status === 409 && apiError.message) throw new Error(apiError.message);
     throw new Error(getUserFriendlyMessage(apiError));
   }
 };

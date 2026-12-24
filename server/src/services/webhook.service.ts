@@ -1,3 +1,4 @@
+import type { ClientSession } from 'mongoose';
 import crypto from 'crypto';
 import logger from '../utils/logger';
 import { Webhook, WebhookDelivery } from '../models';
@@ -6,6 +7,7 @@ import { isValidWebhookUrl } from '../utils/ssrfGuard';
 
 type EmitOptions = {
   source?: string;
+  session?: ClientSession;
 };
 
 const getBackoffMs = (attempt: number) => {
@@ -15,7 +17,7 @@ const getBackoffMs = (attempt: number) => {
 };
 
 export const emitWebhookEvent = async (event: WebhookEventType, payload: Record<string, unknown>, options: EmitOptions = {}) => {
-  const enabledWebhooks = (await Webhook.find({ enabled: true, events: event }).lean()) as unknown as Array<{ _id: unknown }>;
+  const enabledWebhooks = (await Webhook.find({ enabled: true, events: event }).select('_id').session(options.session ?? null).lean()) as unknown as Array<{ _id: unknown }>;
   if (!enabledWebhooks.length) return;
 
   const now = new Date();
@@ -34,7 +36,8 @@ export const emitWebhookEvent = async (event: WebhookEventType, payload: Record<
       status: 'PENDING',
       attempts: 0,
       nextAttemptAt: now,
-    }))
+    })),
+    { session: options.session, ordered: true }
   );
 };
 
@@ -53,7 +56,7 @@ export const deliverPendingWebhooks = async (limit = 50) => {
   })
     .sort({ nextAttemptAt: 1 })
     .limit(limit)
-    .populate('webhook')
+    .populate({ path: 'webhook', select: '+secret' })
     .exec();
 
   for (const delivery of deliveries) {
@@ -150,7 +153,7 @@ export const deliverPendingWebhooks = async (limit = 50) => {
 };
 
 export const sendTestWebhook = async (webhookId: string) => {
-  const wh = (await Webhook.findById(webhookId)) as unknown as { secret?: string; timeoutMs?: number; url: string } | null;
+  const wh = (await Webhook.findById(webhookId).select('+secret')) as unknown as { secret?: string; timeoutMs?: number; url: string } | null;
   if (!wh) {
     return { ok: false, message: 'Webhook bulunamadı' as const };
   }

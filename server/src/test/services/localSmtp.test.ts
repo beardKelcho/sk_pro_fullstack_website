@@ -53,7 +53,10 @@ test('SMTP sends a real attachment and reports partial recipient rejection', asy
     expect(messages[0]).toContain('stok.csv');
     expect(messages[0]).toContain(attachment.content.toString('base64'));
     expect(await sendEmail(['reader@example.com', 'reject@example.com'], 'Stok', 'Test')).toBe(false);
-    expect(messages).toHaveLength(2);
+    delete process.env.SMTP_PASSWORD;
+    process.env.SMTP_PASS = 'local-test-only';
+    expect(await sendEmail('reader@example.com', 'İkinci', 'Eski ayar')).toBe(true);
+    expect(messages).toHaveLength(3);
   } finally {
     process.env = env;
     await new Promise<void>(resolve => server.close(() => resolve()));

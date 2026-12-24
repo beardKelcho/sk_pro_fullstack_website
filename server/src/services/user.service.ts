@@ -1,3 +1,4 @@
+import { smtpSettings } from '../config/email.config';
 import { Permission, Role, rolePermissions } from '../config/permissions';
 import { User } from '../models';
 import { IUser } from '../models/User';
@@ -151,7 +152,7 @@ class UserService {
         });
 
         const inviterName = data.inviterName || 'Sistem';
-        if (user.isActive && process.env.SMTP_USER && process.env.SMTP_PASSWORD) {
+        if (user.isActive && smtpSettings()) {
             try {
                 const { url, tokenHash } = await issuePasswordLink(user._id);
                 let sent = false;

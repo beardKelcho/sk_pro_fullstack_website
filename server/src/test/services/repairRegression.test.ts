@@ -250,3 +250,26 @@ test('failed project assignment rolls back tasks and sends no email/calendar eve
   const { default: calendar } = await import('../../services/calendarSync.service');
   expect(calendar.syncProjectEvent).not.toHaveBeenCalled();
 });
+
+test('project quantities are explicit, additions merge and a stale edit cannot return the new stock', async () => {
+  const { equipment, client } = await stockFixture();
+  const source = String(equipment._id);
+  const input = { name: 'Adet testi', client: String(client._id), startDate: new Date(), equipment: [source], createdBy: userId };
+  await expect(projectService.createProject({ ...input, equipmentQuantities: {} })).rejects.toThrow('adet');
+  await expect(projectService.createProject({ ...input, equipmentQuantities: { [source]: 1.5 } })).rejects.toThrow('adet');
+  await expect(projectService.createProject({ ...input, equipmentQuantities: { [source]: 11 } })).rejects.toThrow('Yetersiz');
+  expect(await Project.countDocuments()).toBe(0);
+  const project = await projectService.createProject({ ...input, equipmentQuantities: { [source]: 3 } });
+  const id = String(project._id);
+  const row = await Equipment.findOne({ currentProject: id }).orFail();
+  expect(row.quantity).toBe(3);
+  const assigned = String(row._id);
+  const expectedEquipment = { [assigned]: 3 };
+  await projectService.updateProject(id, { equipment: [assigned, source], equipmentQuantities: { [source]: 2 }, expectedEquipment, userId });
+  expect(await Equipment.findById(source)).toMatchObject({ quantity: 5 });
+  await expect(projectService.updateProject(id, { equipment: [], equipmentQuantities: {}, expectedEquipment, userId })).rejects.toMatchObject({ statusCode: 409 });
+  expect(await Equipment.findById(assigned)).toMatchObject({ quantity: 5 });
+  await projectService.updateProject(id, { equipment: [], equipmentQuantities: {}, expectedEquipment: { [assigned]: 5 }, userId });
+  expect(await Equipment.findById(source)).toMatchObject({ quantity: 10 });
+  expect(await Equipment.countDocuments({ currentProject: id })).toBe(0);
+});

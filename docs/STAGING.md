@@ -9,3 +9,11 @@
 5. `develop` gönderiminde GitHub aynı commit için Vercel önizlemesini, Render hazır olma yanıtını ve tarayıcı erişimini denetler. Kurulum tamamlanmadıysa doğrulama ve APK yükleme atlanır. `node --test scripts/staging.test.cjs` yapılandırma kontrollerini çalıştırır. Gerçek kullanıcı işlemlerini ayrı test hesabıyla deneyin.
 
 Atlas kayıtları kalıcıdır. Ücretsiz Render servisinin yerel dosyaları yeniden başlatma veya dağıtımda silinebilir. Kalıcı medya için ayrı depolama gerekir. E-posta ve zamanlanmış görevler bu kurulumda kapalıdır.
+
+## Harici bağlantıları kontrol etme
+
+- Hazırlık kontrolü Vercel önizlemesini ve aynı develop sürümünde çalışan Render API, tarayıcı erişim izni ve Atlas bağlantısını doğrular. Harici hizmetlerin teslimatını kapsamaz.
+- Web push için staging servisine özel bir VAPID çifti ve iletişim adresi kullanın. `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` ve `VAPID_SUBJECT` değerlerini sunucu ortamında saklayın. Telefon bildirimi için tarayıcı izni ve cihaz aboneliği gereklidir.
+- Takvim ayarları için Google ve Outlook sağlayıcılarında ayrı test uygulamaları kullanın. Sunucuda `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OUTLOOK_CLIENT_ID` ve `OUTLOOK_CLIENT_SECRET` tanımlayın. Varsayılan dönüş adresi iki sağlayıcı için de staging ön yüzündeki `/admin/calendar/settings/` adresidir. Entegrasyonlar sayfasının sağlayıcıya özel geri dönüşleri ayrıdır.
+- Uygulama e-postaları `SMTP_PASSWORD` veya `SMTP_PASS` okur. İkisi de tanımlıysa `SMTP_PASSWORD` kullanılır. Staging ortak bir hesaptan gerçek e-posta göndermez.
+- Webhook test düğmesi alıcıya hemen istek yapar. Otomatik gönderimler zamanlanmış görevlerin çalıştığı ortamlarda işlenir. Projenin elle veya otomatik kapanışı, yalnızca gerçek durum değiştiğinde ilgili aboneler için kayıt üretir. Alıcı, aynı teslimat kimliğiyle gelen tekrarları bir kez işlemelidir.

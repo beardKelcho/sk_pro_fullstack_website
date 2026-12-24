@@ -8,6 +8,7 @@ import { getRedisClient } from '../config/redis';
 import { assignInventory, returnInventory } from './inventoryTransfer.service';
 import { createVersionHistory } from '../utils/versionHistory';
 import calendarSyncService from './calendarSync.service';
+import { emitWebhookEvent } from './webhook.service';
 
 // ... (interfaces unchanged) ...
 export interface PaginatedProjects {
@@ -33,6 +34,7 @@ export interface CreateProjectData {
     contactPhone?: string; // Added
     team?: string[]; // Array of ObjectId strings
     equipment?: string[]; // Array of ObjectId strings
+    equipmentQuantities?: Record<string, number>;
     createdBy?: string; // Added for logging
     isFromSync?: boolean; // Added to prevent infinite loop from webhook
 }
@@ -54,8 +56,24 @@ export interface UpdateProjectData {
     contactPhone?: string; // Added
     team?: string[];
     equipment?: string[];
+    equipmentQuantities?: Record<string, number>;
+    expectedEquipment?: Record<string, number>;
     userId?: string;
     isFromSync?: boolean; // Added to prevent infinite loop from webhook
+}
+
+// Older clients omitted quantities and assigned the whole row. When the
+// new form supplies a map, every new row must have an explicit quantity.
+function validateSelection(ids: string[] | undefined, quantities?: Record<string, number>) {
+    if (ids !== undefined && (!Array.isArray(ids) || ids.some(id => typeof id !== 'string' || !mongoose.isObjectIdOrHexString(id)))) {
+        throw new AppError('Geçersiz ekipman ID', 400);
+    }
+    if (quantities === undefined) return;
+    if (!ids || !quantities || typeof quantities !== 'object' || Array.isArray(quantities) ||
+        Object.keys(quantities).length !== ids.length || new Set(ids).size !== ids.length ||
+        ids.some(id => !Number.isSafeInteger(quantities[id]) || quantities[id] < 1)) {
+        throw new AppError('Seçilen her ekipman için geçerli bir adet girin.', 400);
+    }
 }
 
 class ProjectService {
@@ -271,6 +289,7 @@ class ProjectService {
             }
         }
 
+        validateSelection(data.equipment, data.equipmentQuantities);
         // Check Equipment Availability
         if (data.equipment && data.equipment.length > 0 && data.endDate) {
             const availability = await this.checkEquipmentAvailability(
@@ -316,7 +335,7 @@ class ProjectService {
         for (const id of [...new Set(data.equipment || [])]) {
             const item = await Equipment.findById(id).session(session);
             if (!item) throw new AppError('Ekipman bulunamadı', 404);
-            await assignInventory(id, String(project._id), item.quantity, data.createdBy, session);
+            await assignInventory(id, String(project._id), data.equipmentQuantities?.[id] ?? item.quantity, data.createdBy, session);
         }
 
         afterCommit.push(async () => {
@@ -375,10 +394,19 @@ class ProjectService {
         if (data.team && await User.countDocuments({ _id: { $in: data.team } }).session(session) !== data.team.length) throw new AppError('Bazı ekip üyeleri bulunamadı', 400);
         if (data.manager && !await User.exists({ _id: data.manager }).session(session)) throw new AppError('Proje yöneticisi bulunamadı', 400);
 
-        // Validate Equipment IDs
-        if (data.equipment && data.equipment.some(e => !mongoose.Types.ObjectId.isValid(e))) {
-            throw new AppError('Geçersiz ekipman ID', 400);
+        validateSelection(data.equipment);
+        const assigned = await Equipment.find({ currentProject: project._id }).session(session);
+        const existing = new Set(assigned.map(item => String(item._id)));
+        if (data.expectedEquipment !== undefined) {
+            const expected = data.expectedEquipment;
+            if (!expected || typeof expected !== 'object' || Array.isArray(expected) ||
+                Object.keys(expected).length !== assigned.length ||
+                assigned.some(item => expected[String(item._id)] !== item.quantity)) {
+                throw new AppError('Projeye bağlı stok değişti. Sayfayı yenileyip tekrar deneyin.', 409);
+            }
         }
+        const additions = data.equipment?.filter(key => !existing.has(key));
+        validateSelection(additions, data.equipmentQuantities);
 
         // Determine effective dates for availability check
         const startDate = data.startDate ? new Date(data.startDate) : project.startDate;
@@ -450,7 +478,6 @@ class ProjectService {
             });
         }
 
-        const assigned = await Equipment.find({ currentProject: project._id }).session(session);
         const closing = ['COMPLETED', 'CANCELLED'].includes(project.status);
         const desiredIds = new Set(data.equipment || assigned.map(item => String(item._id)));
         for (const item of assigned) {
@@ -458,16 +485,19 @@ class ProjectService {
                 await returnInventory(String(item._id), item.quantity, data.userId, session);
             }
         }
-        if (!closing && data.equipment) {
-            const existing = new Set(assigned.map(item => String(item._id)));
-            for (const equipmentId of desiredIds) {
-                if (existing.has(equipmentId)) continue;
+        if (!closing && additions) {
+            for (const equipmentId of new Set(additions)) {
                 const item = await Equipment.findById(equipmentId).session(session);
                 if (!item) throw new AppError('Ekipman bulunamadı', 404);
-                await assignInventory(equipmentId, id, item.quantity, data.userId, session);
+                await assignInventory(equipmentId, id, data.equipmentQuantities?.[equipmentId] ?? item.quantity, data.userId, session);
             }
         }
 
+        if (oldProject.status !== project.status) {
+            await emitWebhookEvent('PROJECT_STATUS_CHANGED', {
+                projectId: id, previousStatus: oldProject.status, status: project.status,
+            }, { source: data.isFromSync ? 'calendar' : 'api', session });
+        }
         if (data.userId) await createVersionHistory('Project', project._id as mongoose.Types.ObjectId, oldProject.toObject(),
             (await Project.findById(id).session(session).orFail()).toObject(), new mongoose.Types.ObjectId(data.userId), 'Proje güncellendi', session);
         const updatedProject = await this.getProjectById(id, session);
@@ -487,14 +517,18 @@ class ProjectService {
             const filter: QueryFilter<IProject> = scheduled
                 ? { status: 'ACTIVE', endDate: { $lt: trigger.before } }
                 : { status: { $nin: ['COMPLETED', 'CANCELLED'] }, googleCalendarEventId: trigger.googleEventId };
-            const result = await Project.updateOne({ _id: id, ...filter },
-                { $set: { status: scheduled ? 'COMPLETED' : 'CANCELLED' } }, { session });
-            if (!result.matchedCount) return false;
+            const status = scheduled ? 'COMPLETED' : 'CANCELLED';
+            const previous = await Project.findOneAndUpdate({ _id: id, ...filter },
+                { $set: { status } }, { session, returnDocument: 'before' }).select('status');
+            if (!previous) return false;
             const assigned = await Equipment.find({ currentProject: id }).session(session);
             for (const item of assigned) {
                 await returnInventory(String(item._id), item.quantity,
                     { automatedBy: scheduled ? 'SCHEDULER' : 'CALENDAR' }, session);
             }
+            await emitWebhookEvent('PROJECT_STATUS_CHANGED', {
+                projectId: id, previousStatus: previous.status, status,
+            }, { source: scheduled ? 'scheduler' : 'calendar', session });
             return true;
         });
         if (changed) await this.invalidateCache('projects:*');

@@ -8,6 +8,7 @@ describe('Kasa ve proje stok döngüsü', () => {
   const item = 'Kablo ' + tag;
   let client: string, project: string, category: string, equipment: string;
   let id: string, qrCode: string;
+  let extraProject = '';
   const accounts: string[] = [];
   const row = () => cy.contains('tr', name);
   const checkStock = (count: number) => cy.request(api + '/inventory/items/' + equipment)
@@ -58,6 +59,10 @@ describe('Kasa ve proje stok döngüsü', () => {
     if (id) cy.request({ url: cases + '/' + id, failOnStatusCode: false }).then(r => {
       if (r.body.case?.status === 'PENDING') cy.request('DELETE', cases + '/' + id);
     });
+    if (extraProject) {
+      cy.request('DELETE', api + '/projects/' + extraProject);
+      extraProject = '';
+    }
     if (project) cy.request('DELETE', api + '/projects/' + project);
     if (equipment) cy.request('DELETE', api + '/inventory/items/' + equipment);
     if (category) cy.request('DELETE', api + '/inventory/categories/' + category);
@@ -94,6 +99,46 @@ describe('Kasa ve proje stok döngüsü', () => {
     cy.contains('[role=alert]', 'Kasa Yönetimi').should('be.visible');
     cy.get('@scan.all').should('have.length', 0);
     checkStock(5);
+  });
+
+  it('proje QR ile yalnız seçilen adedi çıkarır, tekrar okumada korur ve satır kaldırılınca iade eder', () => {
+    const qr = 'input[placeholder="QR kod okutun..."]';
+    const amount = 'input[aria-label="' + item + ' çıkış adedi"]';
+    cy.intercept('POST', '**/api/projects').as('addJob');
+    cy.intercept('PUT', '**/api/projects/*').as('editJob');
+    cy.visit('/admin/projects/add/');
+    cy.get('#name').type('Çekim ' + tag);
+    cy.get('#customerName').type(name);
+    cy.contains('[data-testid="customer-option"]', name).click();
+    cy.get('#location').type('İzmir');
+    cy.get('#startDate').clear().type('2027-02-03');
+    cy.get('#endDate').clear().type('2027-02-04');
+    cy.get(qr).type(equipment + '{enter}');
+    cy.get(amount).should('have.value', '1').and('have.attr', 'max', '5');
+    cy.get(amount).clear().type('2');
+    cy.get(qr).type(equipment + '{enter}').should('have.value', '');
+    cy.get(amount).should('have.value', '2');
+    checkStock(5);
+    cy.get('[data-testid="project-submit"]').click();
+    cy.wait('@addJob').then(({ response }) => {
+      expect(response?.statusCode).to.eq(201);
+      extraProject = response?.body.project._id;
+      const edit = () => cy.visit('/admin/projects/edit/?id=' + extraProject);
+      checkStock(3);
+      edit();
+      cy.contains('Projede · 2 adet').scrollIntoView({ offset: { top: -160, left: 0 } }).should('be.visible');
+      cy.get(qr).type(equipment + '{enter}');
+      cy.get(amount).should('have.value', '1');
+      cy.get('form button[type=submit]').click();
+      cy.wait('@editJob').its('response.statusCode').should('eq', 200);
+      checkStock(2);
+      edit();
+      cy.contains('Projede · 3 adet').scrollIntoView({ offset: { top: -160, left: 0 } }).should('be.visible');
+      cy.get('[aria-label="Ekipmanı çıkar"]').focus().click();
+      cy.get('form button[type=submit]').click();
+      cy.wait('@editJob').its('response.statusCode').should('eq', 200);
+      checkStock(5);
+    });
   });
 
   it('teknisyen etiketi okuyabilir ama kasayı depodan çıkaramaz', () => {

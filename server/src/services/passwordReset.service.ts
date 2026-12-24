@@ -1,3 +1,4 @@
+import { smtpSettings } from '../config/email.config';
 import { randomBytes, createHash } from 'crypto';
 import mongoose from 'mongoose';
 import User from '../models/User';
@@ -19,7 +20,7 @@ export async function issuePasswordLink(userId: mongoose.Types.ObjectId) {
 }
 
 export async function requestPasswordReset(email: string) {
-  if (!process.env.SMTP_USER || !process.env.SMTP_PASSWORD) {
+  if (!smtpSettings()) {
     throw new AppError('E-posta servisi şu an kullanılamıyor. Lütfen yöneticiyle iletişime geçin.', 503);
   }
   const user = await User.findOne({ email: email.trim().toLowerCase(), isActive: true });

@@ -1,40 +1,28 @@
 import nodemailer from 'nodemailer';
 import logger from '../utils/logger';
 
-// Create email transporter
-export const createEmailTransporter = () => {
-    const smtpHost = process.env.SMTP_HOST;
-    const smtpPort = process.env.SMTP_PORT;
-    const smtpUser = process.env.SMTP_USER;
-    const smtpPass = process.env.SMTP_PASS;
-    const smtpSecure = process.env.SMTP_SECURE === 'true';
+// Both names have shipped in configuration examples. Use the same account
+// for contact forms, invitations, password resets and scheduled mail.
+export function smtpSettings(env: NodeJS.ProcessEnv = process.env) {
+    const user = env.SMTP_USER;
+    const pass = env.SMTP_PASSWORD || env.SMTP_PASS;
+    if (!user || !pass || env.APP_ENV === 'staging') return null;
+    const host = env.SMTP_HOST || 'smtp.gmail.com';
+    const port = Number(env.SMTP_PORT) || 587;
+    return {
+        host, port,
+        secure: env.SMTP_SECURE === undefined ? port === 465 : env.SMTP_SECURE === 'true',
+        auth: { user, pass },
+    };
+}
 
-    // If SMTP credentials are not configured, return null
-    if (!smtpUser || !smtpPass || !smtpHost) {
+export const createEmailTransporter = () => {
+    const settings = smtpSettings();
+    if (!settings) {
         logger.warn('SMTP credentials not configured. Email sending disabled.');
         return null;
     }
-
-    try {
-        const transporter = nodemailer.createTransport({
-            host: smtpHost,
-            port: Number(smtpPort) || 587,
-            secure: smtpSecure, // true for 465, false for other ports
-            auth: {
-                user: smtpUser,
-                pass: smtpPass
-            },
-            tls: {
-                rejectUnauthorized: false // Helps with some self-signed cert issues if any, but strictly for gmail usually not needed unless environment issues
-            }
-        });
-
-        logger.info('Email transporter configured successfully');
-        return transporter;
-    } catch (error) {
-        logger.error('Error creating email transporter', { error });
-        return null;
-    }
+    return nodemailer.createTransport(settings);
 };
 
 // Email template for contact form
@@ -47,7 +35,7 @@ export interface ContactEmailData {
 
 export const createContactEmailTemplate = (data: ContactEmailData) => {
     return {
-        from: `"${process.env.SMTP_FROM_NAME}" <${process.env.SMTP_FROM_EMAIL}>`,
+        from: `"${process.env.SMTP_FROM_NAME || 'SK Production'}" <${process.env.SMTP_FROM_EMAIL || process.env.SMTP_USER}>`,
         to: process.env.CONTACT_FORM_TO_EMAIL || process.env.SMTP_USER, // Send to configured recipient or fallback to sender
         replyTo: data.email, // User can reply directly to sender
         subject: `Web Sitesi Mesajı: ${data.subject}`,

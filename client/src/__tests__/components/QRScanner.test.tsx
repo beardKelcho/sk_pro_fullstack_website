@@ -68,3 +68,37 @@ test('equipment selection never dispatches a scanned case', async () => {
   expect(mockScan).not.toHaveBeenCalled();
   expect(processCaseQR).not.toHaveBeenCalled();
 });
+
+test('a cancelled camera cannot start decoding a late frame in a reopened reader', async () => {
+  const device = camera();
+  const track = { readyState: 'live', stop: jest.fn() };
+  const video = document.createElement('video');
+  const decode = jest.fn();
+  const rejectPlay = jest.fn();
+  video.pause = jest.fn();
+  video.onabort = jest.fn();
+  video.play = () => new Promise<void>((_, reject) => rejectPlay.mockImplementation(reject));
+  Object.defineProperty(video, 'srcObject', { value: { getTracks: () => [track] }, writable: true });
+  device.start.mockImplementationOnce(async () => {
+    document.querySelector('#qr-reader > div')!.append(video);
+    video.addEventListener('playing', decode);
+    void video.play();
+  });
+  render(<QRScanner />);
+  fireEvent.click(screen.getByText('Kamerayı Başlat'));
+  fireEvent.click(await screen.findByText('Durdur'));
+  expect(track.stop).toHaveBeenCalledTimes(1);
+  expect(video.srcObject).toBeNull();
+  expect(video.onabort).toBeNull();
+  expect(device.stop).not.toHaveBeenCalled();
+  await waitFor(() => expect(screen.getByText('Kamerayı Başlat')).toBeEnabled());
+  fireEvent.click(screen.getByText('Kamerayı Başlat'));
+  await screen.findByText('Durdur');
+  await act(async () => {
+    video.dispatchEvent(new Event('playing'));
+    rejectPlay(new DOMException('Cancelled', 'AbortError'));
+  });
+  expect(decode).not.toHaveBeenCalled();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByText('Durdur')).toBeEnabled();
+});

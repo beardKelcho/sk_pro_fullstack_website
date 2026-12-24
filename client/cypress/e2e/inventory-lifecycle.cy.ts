@@ -287,6 +287,28 @@ describe('Gerçek stok hareketleri', () => {
     });
   });
 
+  it('ilk kare gelmeden durdurunca ve yeniden açıp kapatınca kamerayı serbest bırakır', () => {
+    const tracks: MediaStreamTrack[] = [];
+    cy.window().then(win => {
+      cy.stub(win.navigator.mediaDevices, 'getUserMedia').callsFake(async () => {
+        // A camera permission was granted, but no frame has been drawn yet.
+        const stream = win.document.createElement('canvas').captureStream(0);
+        tracks.push(stream.getVideoTracks()[0]);
+        return stream;
+      });
+    });
+    cy.contains('button', 'QR Tara').click();
+    cy.contains('button', 'Kamerayı Başlat').click();
+    cy.contains('button', 'Durdur').click();
+    cy.get('#qr-reader video').should('not.exist');
+    cy.then(() => expect(tracks[0].readyState).to.eq('ended'));
+    cy.contains('button', 'Kamerayı Başlat').click();
+    cy.contains('button', 'Durdur').should('be.visible');
+    cy.get('[aria-label="QR tarayıcıyı kapat"]').click();
+    cy.get('#qr-reader').should('not.exist');
+    cy.then(() => expect(tracks.map(track => track.readyState)).to.deep.eq(['ended', 'ended']));
+  });
+
   it('proje etiketini QR Kodlar sayfasından okutur ve doğru işi açar', () => {
     cy.request('POST', api + '/qr-codes', { type: 'PROJECT', relatedType: 'Project', relatedId: project }).then(({ body }) => {
       cy.visit('/admin/qr-codes/');

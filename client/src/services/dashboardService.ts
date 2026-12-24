@@ -19,6 +19,7 @@ export interface DashboardStats {
     total: number;
     available: number;
     inUse: number;
+    pendingReturn?: number;
     maintenance: number;
   };
   projects: {
@@ -110,6 +111,7 @@ export interface ChartData {
   equipmentUsage: {
     available: string;
     inUse: string;
+    pendingReturn?: string;
     maintenance: string;
     damaged: string;
   };

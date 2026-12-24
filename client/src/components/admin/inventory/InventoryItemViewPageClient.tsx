@@ -13,6 +13,7 @@ import type { InventoryItem, Category, Location } from '@/services/inventoryServ
 import { toast } from 'react-toastify';
 import { ArrowLeft, Edit, QrCode } from 'lucide-react';
 
+const ReturnModal = dynamic(() => import('./ReturnModal'), { ssr: false });
 const EditItemModal = dynamic(() => import('@/components/admin/inventory/EditItemModal'), {
     ssr: false,
     loading: () => null,
@@ -35,6 +36,7 @@ function InventoryItemViewContent() {
 
     // Modals
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+    const [receipt, setReceipt] = useState<InventoryItem | null>(null);
     const [qrItem, setQrItem] = useState<InventoryItem | null>(null);
     const [categories, setCategories] = useState<Category[]>([]);
     const [locations, setLocations] = useState<Location[]>([]);
@@ -99,6 +101,7 @@ function InventoryItemViewContent() {
     const getStatusBadge = (status: string) => {
         const colors: Record<string, string> = {
             'AVAILABLE': 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
+            'RETURN_PENDING': 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200',
             'IN_USE': 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300',
             'MAINTENANCE': 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300',
             'RETIRED': 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300',
@@ -107,6 +110,7 @@ function InventoryItemViewContent() {
         const labels: Record<string, string> = {
             'AVAILABLE': 'Müsait',
             'IN_USE': 'Kullanımda',
+            'RETURN_PENDING': 'İade bekliyor',
             'MAINTENANCE': 'Bakımda',
             'RETIRED': 'Emekli',
             'MISSING': 'Kayıp'
@@ -199,15 +203,31 @@ function InventoryItemViewContent() {
                         </div>
                     </div>
 
+                    {['IN_USE', 'RETURN_PENDING'].includes(item.status) && (
+                        <section className="mb-5 rounded-lg bg-amber-50 dark:bg-amber-950/40 p-4 text-sm text-amber-950 dark:text-amber-100">
+                            <p className="font-semibold">{item.currentProject?.name} · {item.quantity} adet</p>
+                            {item.currentCase && <p>{item.currentCase.name} · {item.currentCase.qrCode}</p>}
+                            <p className="mt-1">Teslimi onaylanana kadar bu ekipman depoda müsait sayılmaz.</p>
+                            {canEdit && <button type="button" onClick={() => setReceipt(item)}
+                                className="mt-3 rounded-lg bg-blue-600 px-3 py-2 text-white">İade al veya kayıp bildir</button>}
+                        </section>
+                    )}
                     {/* Sub Components */}
                     {!!item.allocations?.length && (
                         <section className="mb-6 text-sm text-gray-800 dark:text-gray-100">
                             <h3 className="font-semibold mb-2">Projelerdeki adetler</h3>
                             <ul className="divide-y dark:divide-gray-700">
-                                {item.allocations.map(({ _id, quantity, currentProject }) => (
-                                    <li key={_id} className="flex justify-between gap-3 py-2">
-                                        <span>{currentProject?.name || 'Proje kaydı bulunamadı'} {currentProject?.location}</span>
-                                        <strong>{quantity} Adet</strong>
+                                {item.allocations.map(allocation => (
+                                    <li key={allocation._id} className="flex flex-wrap items-center gap-3 py-3">
+                                        <div className="flex-1 min-w-36">
+                                            <p>{allocation.currentProject?.name || 'Proje kaydı bulunamadı'} {allocation.currentProject?.location}</p>
+                                            {allocation.currentCase && <p>{allocation.currentCase.name} · {allocation.currentCase.qrCode}</p>}
+                                            {getStatusBadge(allocation.status)}
+                                        </div>
+                                        <strong>{allocation.quantity} Adet</strong>
+                                        {canEdit && <button type="button" data-testid={`allocation-return-${allocation._id}`}
+                                            className="rounded-lg border border-blue-500 text-blue-600 dark:text-blue-300 px-3 py-2"
+                                            onClick={() => setReceipt({ ...item, ...allocation, sourceEquipment: item._id })}>İade al</button>}
                                     </li>
                                 ))}
                             </ul>
@@ -260,6 +280,11 @@ function InventoryItemViewContent() {
                 </div>
             </div>
 
+            {receipt && <ReturnModal isOpen item={receipt} onClose={() => setReceipt(null)}
+                onSuccess={() => {
+                    if (item.sourceEquipment) router.replace('/admin/inventory/view/?id=' + item.sourceEquipment);
+                    else void fetchData();
+                }} />}
             {/* Modals */}
             {isEditModalOpen && (
                 <EditItemModal

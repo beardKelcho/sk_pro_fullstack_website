@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import Project from '../models/Project';
 import Equipment from '../models/Equipment';
 import Case from '../models/Case';
-import { assignInventory } from '../services/inventoryTransfer.service';
+import { assignInventory, returnInventory } from '../services/inventoryTransfer.service';
 import { AppError } from '../types/common';
 import logger from '../utils/logger';
 
@@ -162,18 +162,19 @@ export const processCaseQR = async (req: Request, res: Response) => {
         const processed = await session.withTransaction(async () => {
             const box = await Case.findOne({ qrCode: qrCode.trim().toUpperCase() }).session(session);
             if (!box) throw new AppError('Geçersiz Kasa QR Kodu', 404);
-            if (box.status === 'PROCESSED') throw new AppError('Bu kasa zaten işlenmiş', 409);
+            if (box.status !== 'PENDING') throw new AppError('Bu kasa zaten işlenmiş', 409);
             if (req.body.expectedUpdatedAt !== undefined && req.body.expectedUpdatedAt !== box.updatedAt.toISOString()) {
                 throw new AppError('Kasa değiştirildi. İçeriğini yeniden kontrol edip okutun.', 409);
             }
             if (!box.project) throw new AppError('Kasaya proje atanmamış', 400);
             // Claim in the same transaction. Concurrent scans retry and see PROCESSED.
             box.status = 'PROCESSED';
-            await box.save({ session });
             for (const item of box.items) {
-                await assignInventory(item.equipment.toString(), box.project.toString(), item.quantity,
-                    req.user?.id, session, `[Kasa: ${box.name}] içeriği projeye atandı.`);
+                const assigned = await assignInventory(item.equipment.toString(), box.project.toString(), item.quantity,
+                    req.user?.id, session, `[Kasa: ${box.name}] içeriği projeye atandı.`, box._id as mongoose.Types.ObjectId);
+                item.assignment = assigned._id as mongoose.Types.ObjectId;
             }
+            await box.save({ session });
             return box;
         });
         return res.status(200).json({ success: true, message: 'Kasa projeye atandı', case: processed });
@@ -183,5 +184,53 @@ export const processCaseQR = async (req: Request, res: Response) => {
             .json({ success: false, message: (error as Error).message });
     } finally {
         await session.endSession();
+    }
+};
+
+// A second scan opens reconciliation. Only explicitly counted units move.
+export const receiveCase = async (req: Request, res: Response) => {
+    try {
+        const { qrCode, expectedUpdatedAt, expectedVersion, items } = req.body;
+        if (typeof qrCode !== 'string' || !qrCode.trim() || !Array.isArray(items) || !items.length ||
+            typeof expectedUpdatedAt !== 'string' || !Number.isSafeInteger(expectedVersion)) {
+            throw new AppError('Kasa ve teslim adetleri gereklidir', 400);
+        }
+        const result = await mongoose.connection.transaction(async session => {
+            const box = await Case.findOne({ qrCode: qrCode.trim().toUpperCase() }).session(session);
+            if (!box) throw new AppError('Kasa bulunamadı', 404);
+            if (!['PROCESSED', 'RETURN_PENDING'].includes(box.status) ||
+                box.updatedAt.toISOString() !== expectedUpdatedAt || box.__v !== expectedVersion) {
+                throw new AppError('Kasa değişti. Yeniden kontrol edip okutun.', 409);
+            }
+            const seen = new Set<string>();
+            for (const entry of items) {
+                if (!entry || typeof entry.assignment !== 'string' || seen.has(entry.assignment)) {
+                    throw new AppError('Geçersiz veya tekrarlanan kasa satırı', 400);
+                }
+                seen.add(entry.assignment);
+                const line = box.items.find(row => row.assignment?.toString() === entry.assignment);
+                const counts = [entry.returned, entry.damaged, entry.missing];
+                if (!line || !counts.every(n => Number.isSafeInteger(n) && n >= 0)) {
+                    throw new AppError('Geçersiz kasa satırı veya teslim adedi', 400);
+                }
+                const total = entry.returned + entry.damaged + entry.missing;
+                if (total < 1 || total > line.quantity - line.returned - line.damaged - line.missing) {
+                    throw new AppError('Teslim adedi kalan miktara uygun değil', 400);
+                }
+                if (!await Equipment.exists({ _id: entry.assignment, currentCase: box._id,
+                    currentProject: box.project }).session(session)) {
+                    throw new AppError('Ekipman kasaya bağlı değil', 409);
+                }
+                for (const [field, condition] of [['damaged', 'DAMAGED'], ['missing', 'MISSING'], ['returned', 'AVAILABLE']] as const) {
+                    if (entry[field]) await returnInventory(entry.assignment, entry[field], req.user?.id, session, condition);
+                }
+            }
+            return Case.findById(box._id).session(session).orFail();
+        });
+        return res.status(200).json({ success: true, case: result });
+    } catch (error) {
+        if (error instanceof AppError) return res.status(error.statusCode).json({ success: false, message: error.message });
+        logger.error('Kasa teslim hatası:', error);
+        return res.status(500).json({ success: false, message: 'Kasa teslimi kaydedilemedi' });
     }
 };

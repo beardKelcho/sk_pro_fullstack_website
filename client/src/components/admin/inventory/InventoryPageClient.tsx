@@ -46,6 +46,7 @@ export default function InventoryPage() {
     const canUpdate = usePermission(Permission.EQUIPMENT_UPDATE);
     const canCreate = usePermission(Permission.EQUIPMENT_CREATE);
     const canDelete = usePermission(Permission.EQUIPMENT_DELETE);
+    const [statusFilter, setStatusFilter] = useState('');
     const [scanning, setScanning] = useState(false);
     const [items, setItems] = useState<InventoryItem[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
@@ -96,6 +97,7 @@ export default function InventoryPage() {
                 limit: 50, // Bir defada daha çok veri çekiyoruz (sanallaştırma avantajı)
                 search,
                 category: selectedCategory,
+                status: statusFilter || undefined,
                 location: selectedLocation
             });
 
@@ -120,7 +122,7 @@ export default function InventoryPage() {
                 setIsFetchingNextPage(false);
             }
         }
-    }, [search, selectedCategory, selectedLocation]);
+    }, [search, selectedCategory, statusFilter, selectedLocation]);
 
     useEffect(() => {
         loadMeta();
@@ -134,7 +136,7 @@ export default function InventoryPage() {
             fetchData(1, false);
         }, 300);
         return () => clearTimeout(timer);
-    }, [search, selectedCategory, selectedLocation, fetchData]);
+    }, [search, selectedCategory, statusFilter, selectedLocation, fetchData]);
 
     const handleDelete = async (id: string) => {
         if (window.confirm('Bu ekipmanı silmek istediğinize emin misiniz? Bu işlem geri alınamaz.')) {
@@ -153,6 +155,7 @@ export default function InventoryPage() {
     const getStatusBadge = (status: string) => {
         const colors: Record<string, string> = {
             'AVAILABLE': 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
+            'RETURN_PENDING': 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200',
             'IN_USE': 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300',
             'MAINTENANCE': 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300',
             'RETIRED': 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300',
@@ -161,6 +164,7 @@ export default function InventoryPage() {
         const labels: Record<string, string> = {
             'AVAILABLE': 'Müsait',
             'IN_USE': 'Kullanımda',
+            'RETURN_PENDING': 'İade bekliyor',
             'MAINTENANCE': 'Bakımda',
             'RETIRED': 'Emekli',
             'MISSING': 'Kayıp'
@@ -247,7 +251,7 @@ export default function InventoryPage() {
                                 <ArrowUpRight className="w-5 h-5" />
                             </button>
                         )}
-                        {canUpdate && item.status === 'IN_USE' && (
+                        {canUpdate && ['IN_USE', 'RETURN_PENDING'].includes(item.status) && (
                             <button data-testid={`inventory-return-${item._id}`} onClick={() => setReturnItem(item)} className="p-2 text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-900/20 rounded-lg tooltip" title="İade Al" aria-label="İade al veya kayıp ve hasar bildir">
                                 <ArrowDownLeft className="w-5 h-5" />
                             </button>
@@ -258,7 +262,7 @@ export default function InventoryPage() {
                         <button data-testid={`inventory-qr-${item._id}`} onClick={() => setQrItem(item)} className="p-2 text-gray-600 hover:bg-gray-50 dark:hover:bg-gray-900/20 rounded-lg tooltip" title="QR Kod">
                             <QrCode className="w-5 h-5" />
                         </button>
-                        {canDelete && item.status !== 'IN_USE' && <button onClick={() => handleDelete(item._id)} className="p-2 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg tooltip" title="Sil">
+                        {canDelete && !['IN_USE', 'RETURN_PENDING'].includes(item.status) && <button onClick={() => handleDelete(item._id)} className="p-2 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg tooltip" title="Sil">
                             <Trash2 className="w-5 h-5" />
                         </button>}
                     </div>
@@ -318,6 +322,7 @@ export default function InventoryPage() {
                         <QrCode className="w-5 h-5" /> QR Tara
                     </button>
                     {scanning && <QRScanner onClose={() => setScanning(false)}
+                        onCaseLookup={code => router.push('/admin/cases/?qr=' + encodeURIComponent(code))}
                         onScanSuccess={({ equipment }) => router.push(`/admin/inventory/view/?id=${equipment._id}`)} />}
                     {canCreate && <button
                         onClick={() => setImportModalOpen(true)}
@@ -344,7 +349,7 @@ export default function InventoryPage() {
             </div>
 
             {/* Filters */}
-            <div className="bg-white dark:bg-gray-800 p-4 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 mb-6 grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div className="bg-white dark:bg-gray-800 p-4 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 mb-6 grid grid-cols-1 md:grid-cols-5 gap-4">
                 <div className="relative">
                     <input
                         type="text"
@@ -371,7 +376,20 @@ export default function InventoryPage() {
                     ))}
                 </select>
 
+                <select aria-label="Stok durumu" data-testid="inventory-status-filter" value={statusFilter}
+                    onChange={e => { setStatusFilter(e.target.value); setSelectedLocation(''); }}
+                    className="w-full px-3 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white">
+                    <option value="">Tüm durumlar</option>
+                    <option value="AVAILABLE">Müsait</option>
+                    <option value="IN_USE">Kullanımda</option>
+                    <option value="RETURN_PENDING">İade bekliyor</option>
+                    <option value="MAINTENANCE">Bakımda</option>
+                    <option value="MISSING">Kayıp</option>
+                    <option value="RETIRED">Kullanım dışı</option>
+                </select>
+
                 <select
+                    disabled={['IN_USE', 'RETURN_PENDING', 'MISSING'].includes(statusFilter)}
                     data-testid="inventory-location-filter"
                     className="w-full px-3 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white outline-none"
                     value={selectedLocation}
@@ -384,7 +402,7 @@ export default function InventoryPage() {
                 </select>
 
                 <button
-                    onClick={() => { setSearch(''); setSelectedCategory(''); setSelectedLocation(''); }}
+                    onClick={() => { setSearch(''); setSelectedCategory(''); setSelectedLocation(''); setStatusFilter(''); }}
                     data-testid="inventory-clear-filters"
                     className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300 text-sm font-medium outline-none"
                 >

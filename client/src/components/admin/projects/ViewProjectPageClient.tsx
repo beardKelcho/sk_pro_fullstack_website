@@ -77,6 +77,7 @@ interface TeamMember {
 
 // Ekipman tipi
 interface Equipment {
+  quantity?: number;
   id: string;
   name: string;
   model: string;
@@ -230,6 +231,7 @@ function ViewProjectContent() {
             model: e.model || '',
             serialNumber: e.serialNumber || '',
             category: e.category || '',
+            quantity: e.quantity,
             status: e.status || ''
           } : { id: e || '', name: '', model: '', serialNumber: '', category: '', status: '' }) : [],
           notes: projectData.notes || '',
@@ -600,11 +602,12 @@ function ViewProjectContent() {
                               {equipment.name}
                             </p>
                             <p className="text-sm text-gray-500 dark:text-gray-400 truncate">
-                              {equipment.model} • SN: {equipment.serialNumber}
+                              {[equipment.model, equipment.serialNumber && 'SN ' + equipment.serialNumber, equipment.quantity != null && equipment.quantity + ' adet'].filter(Boolean).join(' · ')}
+                              {equipment.status === 'RETURN_PENDING' && <span className="ml-2 font-medium text-amber-700 dark:text-amber-300">İade bekliyor</span>}
                             </p>
                           </div>
                           <div className="inline-flex items-center text-sm font-medium text-blue-600 dark:text-blue-500">
-                            <Link href={`/admin/inventory/view?id=${equipment.id}`} className="hover:text-blue-800 dark:hover:text-blue-400">
+                            <Link aria-label={equipment.name + ' stok detayını aç'} href={`/admin/inventory/view/?id=${equipment.id}`} className="hover:text-blue-800 dark:hover:text-blue-400">
                               <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
                                 <path d="M10 12a2 2 0 100-4 2 2 0 000 4z"></path>
                                 <path fillRule="evenodd" d="M.458 10C1.732 5.943 5.522 3 10 3s8.268 2.943 9.542 7c-1.274 4.057-5.064 7-9.542 7S1.732 14.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clipRule="evenodd"></path>

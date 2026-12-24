@@ -114,7 +114,7 @@ export const rollbackToVersion = async (
         const current = await Equipment.findById(resourceId).session(session);
         if (!current) throw new AppError('Ekipman bulunamadı', 404);
         // Historical stock assignments cannot be replayed as plain document writes.
-        for (const field of ['status', 'quantity', 'currentProject', 'sourceEquipment', 'location', 'trackingType']) {
+        for (const field of ['status', 'quantity', 'currentProject', 'currentCase', 'sourceEquipment', 'location', 'trackingType']) {
           if (JSON.stringify(current.get(field) ?? null) !== JSON.stringify(data[field] ?? null)) {
             throw new AppError('Stok durumu değişmiş. Atama, iade veya sayım işlemini envanter ekranından yapın.', 409);
           }

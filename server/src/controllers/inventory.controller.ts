@@ -94,7 +94,7 @@ export class InventoryController {
                 throw new AppError('Ürün adı ve kategori gereklidir', 400);
             }
 
-            if (req.body.status === 'IN_USE' || req.body.currentProject) throw new AppError('Önce müsait stok oluşturup proje atama işlemini kullanın', 400);
+            if (['IN_USE', 'RETURN_PENDING'].includes(req.body.status) || req.body.currentProject || req.body.currentCase) throw new AppError('Önce müsait stok oluşturup proje atama işlemini kullanın', 400);
             // Validation
             if (trackingType === 'SERIALIZED') {
                 if (!serialNumber) throw new AppError('Seri numaralı ürünler için seri no zorunludur', 400);
@@ -138,6 +138,7 @@ export class InventoryController {
             const { id } = req.params;
             const item = await Equipment.findById(id)
                 .populate('category')
+                .populate('currentCase', 'name qrCode')
                 .populate<Pick<InventoryRelations, 'location'>>('location')
                 .populate<Pick<InventoryRelations, 'currentProject'>>('currentProject');
 
@@ -147,8 +148,9 @@ export class InventoryController {
 
             const data = withDisplayLocation(item.toObject());
             const allocations = item.trackingType === 'BULK' && !item.sourceEquipment
-                ? await Equipment.find({ sourceEquipment: item._id, status: 'IN_USE' })
-                    .select('quantity currentProject').populate('currentProject', 'name location').lean()
+                ? await Equipment.find({ sourceEquipment: item._id, status: { $in: ['IN_USE', 'RETURN_PENDING'] } })
+                    .select('quantity currentProject currentCase status updatedAt').populate('currentProject', 'name location')
+                    .populate('currentCase', 'name qrCode').lean()
                 : [];
 
             res.status(200).json({ success: true, data: { ...data, allocations } });
@@ -167,10 +169,10 @@ export class InventoryController {
             if (location) {
                 query.location = location;
                 query.currentProject = null;
-                query.status = { $nin: ['IN_USE', 'MISSING'] };
+                query.status = { $nin: ['IN_USE', 'RETURN_PENDING', 'MISSING'] };
                 query.quantity = { $gt: 0 };
             }
-            if (status) query.status = location && (status === 'IN_USE' || status === 'MISSING') ? { $in: [] } : status;
+            if (status) query.status = location && ['IN_USE', 'RETURN_PENDING', 'MISSING'].includes(String(status)) ? { $in: [] } : status;
             if (status === 'AVAILABLE') {
                 query.currentProject = null;
                 query.quantity = { $gt: 0 };
@@ -184,6 +186,7 @@ export class InventoryController {
             const items = await Equipment.find(query)
                 .select('-__v')
                 .populate('category', 'name description')
+                .populate('currentCase', 'name qrCode')
                 .populate<Pick<InventoryRelations, 'location'>>('location', 'name type')
                 .populate<Pick<InventoryRelations, 'currentProject'>>('currentProject', 'name location startDate endDate')
                 .limit(Number(limit))
@@ -326,7 +329,7 @@ export class InventoryController {
                     if (!mongoose.isValidObjectId(location) || !await Location.exists({ _id: location }).session(session)) throw new AppError('Konum bulunamadı', 400);
                 }
                 if (status && status !== item.status) {
-                    if (status === 'IN_USE' || item.currentProject) throw new AppError('Proje atama/iade işlemini kullanın', 400);
+                    if (['IN_USE', 'RETURN_PENDING'].includes(status) || item.currentProject) throw new AppError('Proje atama/iade işlemini kullanın', 400);
                     if (status === 'MAINTENANCE') {
                         await maintenanceService.createMaintenance({ equipment: id, type: 'REPAIR', description: req.body.notes || 'Envanterden bakım talebi', scheduledDate: new Date(), status: 'IN_PROGRESS', assignedTo: userId, userId }, session);
                     } else if (item.status === 'MAINTENANCE' && await Maintenance.exists({ equipment: id, status: 'IN_PROGRESS' }).session(session)) {

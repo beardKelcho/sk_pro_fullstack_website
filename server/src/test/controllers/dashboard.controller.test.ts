@@ -44,7 +44,7 @@ describe('dashboard.controller getDashboardStats', () => {
     const upcomingProjects = [{ _id: 'project-1' }];
 
     (Equipment.aggregate as jest.Mock).mockResolvedValue([
-      { total: 12, available: 8, inUse: 2, maintenance: 2 },
+      { total: 15, available: 8, inUse: 2, pendingReturn: 3, maintenance: 2 },
     ]);
     (Project.aggregate as jest.Mock).mockResolvedValue([
       { total: 5, active: 3, completed: 1 },
@@ -75,7 +75,8 @@ describe('dashboard.controller getDashboardStats', () => {
       success: true,
       stats: {
         equipment: {
-          total: 12,
+          total: 15,
+          pendingReturn: 3,
           available: 8,
           inUse: 2,
           maintenance: 2,

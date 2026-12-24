@@ -1,6 +1,6 @@
 export type EquipmentStatus =
     | 'AVAILABLE'
-    | 'IN_USE'
+    | 'IN_USE' | 'RETURN_PENDING'
     | 'MAINTENANCE'
     | 'DAMAGED'
     | 'RETIRED';

@@ -150,6 +150,8 @@ export const EquipmentScreen: React.FC = () => {
     switch (status) {
       case 'AVAILABLE':
         return '#00C49F';
+      case 'RETURN_PENDING':
+        return '#B45309';
       case 'IN_USE':
         return '#0066CC';
       case 'MAINTENANCE':
@@ -165,6 +167,8 @@ export const EquipmentScreen: React.FC = () => {
     switch (status) {
       case 'AVAILABLE':
         return 'Müsait';
+      case 'RETURN_PENDING':
+        return 'İade bekliyor';
       case 'IN_USE':
         return 'Kullanımda';
       case 'MAINTENANCE':
@@ -303,7 +307,7 @@ export const EquipmentScreen: React.FC = () => {
 
               {editable ? <>
               <Text style={styles.modalSectionTitle}>Durum Güncelle</Text>
-              {selectedEquipment?.status === 'IN_USE' && <Text style={styles.modalValue}>Projeye atama ve iade işlemlerini yönetim panelindeki envanter ekranından yapın.</Text>}
+              {['IN_USE', 'RETURN_PENDING'].includes(selectedEquipment?.status || '') && <Text style={styles.modalValue}>Projeye atama ve iade işlemlerini yönetim panelindeki envanter ekranından yapın.</Text>}
               {selectedEquipment?.status === 'MAINTENANCE' && <Text style={styles.modalValue}>Ekipmanı müsait yapmak için yönetim panelinden bakım kaydını tamamlayın.</Text>}
               <View style={styles.statusButtons}>
                 {(selectedEquipment?.status === 'RETIRED' || selectedEquipment?.status === 'MISSING') && (

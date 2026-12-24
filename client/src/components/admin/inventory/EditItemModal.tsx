@@ -92,7 +92,7 @@ const EditItemModal: React.FC<EditItemModalProps> = ({ isOpen, onClose, onSucces
                 ...formData,
                 expectedUpdatedAt: item.updatedAt,
                 serialNumber: formData.trackingType === 'SERIALIZED' ? formData.serialNumber : bulkSerial,
-                ...(location && item.status !== 'IN_USE' ? { location } : {}),
+                ...(location && !['IN_USE', 'RETURN_PENDING'].includes(item.status) ? { location } : {}),
             } as Partial<InventoryItem>);
             toast.success('Ürün başarıyla güncellendi');
             onSuccess();
@@ -211,7 +211,7 @@ const EditItemModal: React.FC<EditItemModalProps> = ({ isOpen, onClose, onSucces
                             </div>
                         </div>
 
-                        {item?.status !== 'IN_USE' && locations.length > 0 && (
+                        {!['IN_USE', 'RETURN_PENDING'].includes(item?.status || '') && locations.length > 0 && (
                             <div>
                                 <label htmlFor="edit-location" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Konum</label>
                                 <select id="edit-location" value={location} onChange={e => setLocation(e.target.value)}
@@ -231,7 +231,7 @@ const EditItemModal: React.FC<EditItemModalProps> = ({ isOpen, onClose, onSucces
                                     className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${formData.trackingType === 'BULK'
                                         ? 'bg-white dark:bg-gray-600 text-blue-600 dark:text-white shadow-sm'
                                         : 'text-gray-500 dark:text-gray-400'}`}
-                                    disabled={item?.status === 'IN_USE'}
+                                    disabled={['IN_USE', 'RETURN_PENDING'].includes(item?.status || '')}
                                     onClick={() => setFormData({ ...formData, trackingType: 'BULK' })}
                                 >
                                     Adetli (Bulk)
@@ -241,7 +241,7 @@ const EditItemModal: React.FC<EditItemModalProps> = ({ isOpen, onClose, onSucces
                                     className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${formData.trackingType === 'SERIALIZED'
                                         ? 'bg-white dark:bg-gray-600 text-blue-600 dark:text-white shadow-sm'
                                         : 'text-gray-500 dark:text-gray-400'}`}
-                                    disabled={item?.status === 'IN_USE' || formData.quantity !== 1}
+                                    disabled={['IN_USE', 'RETURN_PENDING'].includes(item?.status || '') || formData.quantity !== 1}
                                     onClick={() => setFormData({ ...formData, trackingType: 'SERIALIZED' })}
                                 >
                                     Seri No (Serialized)
@@ -300,11 +300,12 @@ const EditItemModal: React.FC<EditItemModalProps> = ({ isOpen, onClose, onSucces
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Durum</label>
                             <select
                                 className="w-full px-3 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none"
-                                disabled={item?.status === 'IN_USE'}
+                                disabled={['IN_USE', 'RETURN_PENDING'].includes(item?.status || '')}
                                 value={formData.status}
                                 onChange={e => setFormData({ ...formData, status: e.target.value })}
                             >
                                 <option value="AVAILABLE">Müsait</option>
+                                <option value="RETURN_PENDING" disabled>İade bekliyor</option>
                                 <option value="IN_USE" disabled>Kullanımda</option>
                                 <option value="MAINTENANCE">Bakımda</option>
                                 <option value="RETIRED">Emekli</option>

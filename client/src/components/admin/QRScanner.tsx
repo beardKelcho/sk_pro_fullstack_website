@@ -80,6 +80,7 @@ async function release(session: CameraSession) {
 }
 
 interface QRScannerProps {
+  onCaseLookup?: (code: string) => void;
   onCaseScan?: (code: string) => Promise<boolean>;
   onProjectScan?: (id: string) => void;
   onScanSuccess?: (result: any) => void;
@@ -92,6 +93,7 @@ interface QRScannerProps {
 }
 
 export default function QRScanner({
+  onCaseLookup,
   onCaseScan,
   onProjectScan,
   onScanSuccess,
@@ -199,6 +201,11 @@ export default function QRScanner({
         return;
       }
       if (/^CASE-[A-Z0-9]{8}$/i.test(cleanContent)) {
+        if (onCaseLookup) {
+          onCaseLookup(cleanContent.toUpperCase());
+          onClose?.();
+          return;
+        }
         setError('Kasa çıkışı için Kasa Yönetimi sayfasında Kasa QR Tara düğmesini kullanın.');
         return;
       }

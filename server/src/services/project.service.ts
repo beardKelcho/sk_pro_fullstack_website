@@ -5,7 +5,7 @@ import { AppError, IProjectPopulated } from '../types/common';
 import * as NotificationService from '../utils/notificationService'; // Added
 import logger from '../utils/logger';
 import { getRedisClient } from '../config/redis';
-import { assignInventory, returnInventory } from './inventoryTransfer.service';
+import { assignInventory, requestReturn } from './inventoryTransfer.service';
 import { createVersionHistory } from '../utils/versionHistory';
 import calendarSyncService from './calendarSync.service';
 import { emitWebhookEvent } from './webhook.service';
@@ -479,10 +479,11 @@ class ProjectService {
         }
 
         const closing = ['COMPLETED', 'CANCELLED'].includes(project.status);
+        if (closing && additions?.length) throw new AppError('Kapanmış projeye ekipman atanamaz', 400);
         const desiredIds = new Set(data.equipment || assigned.map(item => String(item._id)));
         for (const item of assigned) {
             if (closing || !desiredIds.has(String(item._id))) {
-                await returnInventory(String(item._id), item.quantity, data.userId, session);
+                await requestReturn(item, data.userId, session);
             }
         }
         if (!closing && additions) {
@@ -523,8 +524,7 @@ class ProjectService {
             if (!previous) return false;
             const assigned = await Equipment.find({ currentProject: id }).session(session);
             for (const item of assigned) {
-                await returnInventory(String(item._id), item.quantity,
-                    { automatedBy: scheduled ? 'SCHEDULER' : 'CALENDAR' }, session);
+                await requestReturn(item, { automatedBy: scheduled ? 'SCHEDULER' : 'CALENDAR' }, session);
             }
             await emitWebhookEvent('PROJECT_STATUS_CHANGED', {
                 projectId: id, previousStatus: previous.status, status,
@@ -551,7 +551,7 @@ class ProjectService {
     /**
      * Delete Project
      */
-    async deleteProject(id: string, userId?: string): Promise<void> {
+    async deleteProject(id: string, _userId?: string): Promise<void> {
         if (!mongoose.isValidObjectId(id)) throw new AppError('Geçersiz proje ID', 400);
         const session = await mongoose.startSession();
         let deletedProject: Record<string, unknown> | undefined;
@@ -559,8 +559,9 @@ class ProjectService {
             await session.withTransaction(async () => {
                 const project = await Project.findById(id).session(session);
                 if (!project) throw new AppError('Proje bulunamadı', 404);
-                const assigned = await Equipment.find({ currentProject: id }).session(session);
-                for (const item of assigned) await returnInventory(String(item._id), item.quantity, userId, session);
+                if (await Equipment.exists({ currentProject: id }).session(session)) {
+                    throw new AppError('Teslim bekleyen ekipman var. Silmeden önce envanterden iade veya kayıp kaydı yapın.', 409);
+                }
                 await Task.deleteMany({ project: id }, { session });
                 deletedProject = project.toObject() as unknown as Record<string, unknown>;
                 await project.deleteOne({ session });

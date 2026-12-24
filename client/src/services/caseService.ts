@@ -3,6 +3,11 @@ import axiosInstance from './api/axios';
 export interface CaseItem {
     equipment: any; // Mongoose obj populates this, on creation it's just the ID string
     quantity: number;
+    awaitingReturn?: boolean;
+    assignment?: string;
+    returned?: number;
+    damaged?: number;
+    missing?: number;
 }
 
 export interface Case {
@@ -11,7 +16,8 @@ export interface Case {
     description?: string;
     project?: any;
     items: CaseItem[];
-    status: 'PENDING' | 'PROCESSED';
+    __v: number;
+    status: 'PENDING' | 'PROCESSED' | 'RETURN_PENDING' | 'RETURNED' | 'EXCEPTION';
     qrCode: string;
     createdAt: string;
     updatedAt: string;
@@ -49,5 +55,17 @@ export const getCaseById = async (id: string): Promise<Case> => {
 
 export const processCaseQR = async (qrCode: string, expectedUpdatedAt: string): Promise<Case> => {
     const response = await axiosInstance.post('/cases/process-qr', { qrCode, expectedUpdatedAt });
+    return response.data.case;
+};
+
+export type ReceiptCounts = { returned: number; damaged: number; missing: number };
+
+export const outstanding = (item: CaseItem) =>
+    item.quantity - (item.returned || 0) - (item.damaged || 0) - (item.missing || 0);
+
+export const receiveCase = async (box: Case, items: (ReceiptCounts & { assignment: string })[]): Promise<Case> => {
+    const response = await axiosInstance.post('/cases/receive', {
+        qrCode: box.qrCode, expectedUpdatedAt: box.updatedAt, expectedVersion: box.__v, items,
+    });
     return response.data.case;
 };

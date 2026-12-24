@@ -31,6 +31,7 @@ const PROJECT_STATUS_LABELS: Record<NonNullable<Project['status']>, ProjectStatu
 
 const INVENTORY_STATUS_LABELS: Record<NonNullable<InventoryItem['status']>, string> = {
   AVAILABLE: 'Musait',
+  RETURN_PENDING: 'İade bekliyor',
   IN_USE: 'Kullanimda',
   MAINTENANCE: 'Bakimda',
   RETIRED: 'Emekli',

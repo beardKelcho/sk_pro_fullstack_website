@@ -82,6 +82,7 @@ export default function QRCodeListClient() {
         <h1 className="text-2xl font-bold">QR Kodlar</h1>
         <button type="button" className={control + ' ml-auto'} onClick={() => setScanning(true)}>QR Tara</button>
         {scanning && <QRScanner onClose={() => setScanning(false)}
+                        onCaseLookup={code => router.push('/admin/cases/?qr=' + encodeURIComponent(code))}
           onProjectScan={id => router.push(`/admin/projects/view/?id=${id}`)}
           onScanSuccess={({ equipment }) => router.push(`/admin/inventory/view/?id=${equipment._id}`)} />}
         {canCreate && <button type="button" className={primary} aria-expanded={showCreate}

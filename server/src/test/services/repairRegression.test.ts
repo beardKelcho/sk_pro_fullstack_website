@@ -135,14 +135,25 @@ test('schedule validates cron and sends real attachments only on success', async
   expect((await ReportSchedule.findById(schedule._id))?.lastSent).toBeInstanceOf(Date);
 });
 
+async function receiveOutstanding(project: string) {
+  const { returnInventory } = await import('../../services/inventoryTransfer.service');
+  const item = await Equipment.findOne({ currentProject: project }).orFail();
+  await mongoose.connection.transaction(session => returnInventory(String(item._id), item.quantity, userId, session));
+}
+
 test('project create, completion and deletion conserve labelled bulk stock', async () => {
   const { equipment, client } = await stockFixture();
   const project = await projectService.createProject({ name: 'Proje', client: String(client._id), startDate: new Date(), equipment: [String(equipment._id)], createdBy: userId });
   expect((await Equipment.findById(equipment._id))?.quantity).toBe(0);
   const completed = await projectService.updateProject(String(project._id), { status: 'COMPLETED', userId, budget: 0 });
   expect(completed.status).toBe('COMPLETED');
+  expect((await Equipment.findById(equipment._id))?.quantity).toBe(0);
+  await expect(projectService.deleteProject(String(project._id), userId)).rejects.toMatchObject({ statusCode: 409 });
+  await receiveOutstanding(String(project._id));
   expect((await Equipment.findById(equipment._id))?.quantity).toBe(10);
   const second = await projectService.createProject({ name: 'Proje 2', client: String(client._id), startDate: new Date(), equipment: [String(equipment._id)], createdBy: userId });
+  await expect(projectService.deleteProject(String(second._id), userId)).rejects.toMatchObject({ statusCode: 409 });
+  await receiveOutstanding(String(second._id));
   await projectService.deleteProject(String(second._id), userId);
   expect((await Equipment.findById(equipment._id))?.quantity).toBe(10);
   expect(await Equipment.countDocuments()).toBe(1);
@@ -207,9 +218,12 @@ test('two jobs share ten units without overselling, duplicating returns or losin
   expect((await Equipment.findOne({ currentProject: firstId }).orFail()).quantity).toBe(4);
   await projectService.updateProject(firstId, { status: 'COMPLETED', userId });
   await projectService.updateProject(firstId, { status: 'COMPLETED', userId });
+  expect((await Equipment.findById(equipment._id).orFail()).quantity).toBe(1);
+  await receiveOutstanding(firstId);
   expect((await Equipment.findById(equipment._id).orFail()).quantity).toBe(5);
   expect((await Equipment.findOne({ currentProject: secondId }).orFail()).quantity).toBe(5);
   await expect(assign(firstId, 1)).rejects.toThrow('Kapanmış');
+  await receiveOutstanding(secondId);
   await projectService.deleteProject(secondId, userId);
   expect(await Equipment.countDocuments()).toBe(1);
   expect(await Equipment.findById(equipment._id)).toMatchObject({ quantity: 10, status: 'AVAILABLE', qrCode: 'TEST-QR' });
@@ -270,6 +284,9 @@ test('project quantities are explicit, additions merge and a stale edit cannot r
   await expect(projectService.updateProject(id, { equipment: [], equipmentQuantities: {}, expectedEquipment, userId })).rejects.toMatchObject({ statusCode: 409 });
   expect(await Equipment.findById(assigned)).toMatchObject({ quantity: 5 });
   await projectService.updateProject(id, { equipment: [], equipmentQuantities: {}, expectedEquipment: { [assigned]: 5 }, userId });
+  expect(await Equipment.findById(source)).toMatchObject({ quantity: 5 });
+  expect(await Equipment.findById(assigned)).toMatchObject({ quantity: 5, status: 'RETURN_PENDING' });
+  await receiveOutstanding(id);
   expect(await Equipment.findById(source)).toMatchObject({ quantity: 10 });
   expect(await Equipment.countDocuments({ currentProject: id })).toBe(0);
 });

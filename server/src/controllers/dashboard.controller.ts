@@ -15,6 +15,7 @@ export const getDashboardStats = async (req: Request, res: Response) => {
           available: {
             $sum: { $cond: [{ $eq: ["$status", "AVAILABLE"] }, "$quantity", 0] }
           },
+          pendingReturn: { $sum: { $cond: [{ $eq: ["$status", "RETURN_PENDING"] }, "$quantity", 0] } },
           inUse: {
             $sum: { $cond: [{ $eq: ["$status", "IN_USE"] }, "$quantity", 0] }
           },
@@ -102,6 +103,7 @@ export const getDashboardStats = async (req: Request, res: Response) => {
           total: eqStats.total,
           available: eqStats.available,
           inUse: eqStats.inUse,
+          pendingReturn: eqStats.pendingReturn || 0,
           maintenance: eqStats.maintenance
         },
         projects: {
@@ -248,6 +250,7 @@ export const getDashboardCharts = async (req: Request, res: Response) => {
           _id: null,
           total: { $sum: "$quantity" },
           available: { $sum: { $cond: [{ $eq: ["$status", "AVAILABLE"] }, "$quantity", 0] } },
+          pendingReturn: { $sum: { $cond: [{ $eq: ["$status", "RETURN_PENDING"] }, "$quantity", 0] } },
           inUse: { $sum: { $cond: [{ $eq: ["$status", "IN_USE"] }, "$quantity", 0] } },
           maintenance: { $sum: { $cond: [{ $eq: ["$status", "MAINTENANCE"] }, "$quantity", 0] } },
           damaged: { $sum: { $cond: [{ $eq: ["$status", "DAMAGED"] }, "$quantity", 0] } }
@@ -259,6 +262,7 @@ export const getDashboardCharts = async (req: Request, res: Response) => {
 
     const equipmentUsage = {
       available: ((us.available / totalEq) * 100).toFixed(1),
+      pendingReturn: (((us.pendingReturn || 0) / totalEq) * 100).toFixed(1),
       inUse: ((us.inUse / totalEq) * 100).toFixed(1),
       maintenance: ((us.maintenance / totalEq) * 100).toFixed(1),
       damaged: ((us.damaged / totalEq) * 100).toFixed(1)

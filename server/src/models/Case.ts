@@ -3,6 +3,11 @@ import mongoose, { Document, Schema } from 'mongoose';
 export interface ICaseItem {
     equipment: mongoose.Types.ObjectId;
     quantity: number;
+    awaitingReturn?: boolean;
+    assignment?: mongoose.Types.ObjectId;
+    returned: number;
+    damaged: number;
+    missing: number;
 }
 
 export interface ICase extends Document {
@@ -10,7 +15,7 @@ export interface ICase extends Document {
     description?: string;
     project?: mongoose.Types.ObjectId;
     items: ICaseItem[];
-    status: 'PENDING' | 'PROCESSED';
+    status: 'PENDING' | 'PROCESSED' | 'RETURN_PENDING' | 'RETURNED' | 'EXCEPTION';
     qrCode: string;
     createdBy: mongoose.Types.ObjectId;
     createdAt: Date;
@@ -39,6 +44,11 @@ const CaseSchema: Schema = new Schema(
                     ref: 'Equipment',
                     required: true,
                 },
+                awaitingReturn: { type: Boolean, default: false },
+                assignment: { type: mongoose.Schema.Types.ObjectId, ref: 'Equipment' },
+                returned: { type: Number, min: 0, default: 0 },
+                damaged: { type: Number, min: 0, default: 0 },
+                missing: { type: Number, min: 0, default: 0 },
                 quantity: {
                     type: Number,
                     required: true,
@@ -48,7 +58,7 @@ const CaseSchema: Schema = new Schema(
         ],
         status: {
             type: String,
-            enum: ['PENDING', 'PROCESSED'],
+            enum: ['PENDING', 'PROCESSED', 'RETURN_PENDING', 'RETURNED', 'EXCEPTION'],
             default: 'PENDING',
         },
         qrCode: {

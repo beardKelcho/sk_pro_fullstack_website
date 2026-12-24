@@ -58,7 +58,7 @@ export async function parseImportFile(file: Express.Multer.File): Promise<Row[]>
 }
 const pick = (row: Row, ...keys: string[]) => keys.map(key => row[key]).find(value => value !== undefined && value !== null && value !== '');
 const label = (value: unknown) => value && typeof value === 'object' ? String((value as Row).name || (value as Row)._id || '') : String(value || '');
-const statuses: Record<string, string> = { 'Müsait': 'AVAILABLE', 'Kullanımda': 'IN_USE', 'Bakımda': 'MAINTENANCE', 'Hasarlı': 'MAINTENANCE', 'Planlama': 'PLANNING', 'Onay Bekleyen': 'PENDING_APPROVAL', 'Onaylanan': 'APPROVED', 'Aktif': 'ACTIVE', 'Ertelendi': 'ON_HOLD', 'Tamamlandı': 'COMPLETED', 'İptal': 'CANCELLED' };
+const statuses: Record<string, string> = { 'Müsait': 'AVAILABLE', 'Kullanımda': 'IN_USE', 'İade bekliyor': 'RETURN_PENDING', 'Bakımda': 'MAINTENANCE', 'Hasarlı': 'MAINTENANCE', 'Planlama': 'PLANNING', 'Onay Bekleyen': 'PENDING_APPROVAL', 'Onaylanan': 'APPROVED', 'Aktif': 'ACTIVE', 'Ertelendi': 'ON_HOLD', 'Tamamlandı': 'COMPLETED', 'İptal': 'CANCELLED' };
 export async function importRow(type: string, row: Row, session: mongoose.ClientSession, userId: string) {
   const name = String(pick(row, 'Ad', 'Name', 'name') || '').trim();
   if (!name) throw new Error('Ad gereklidir');
@@ -76,7 +76,7 @@ export async function importRow(type: string, row: Row, session: mongoose.Client
     const trackingType = pick(row, 'Takip Tipi', 'trackingType') || (serialNumber ? 'SERIALIZED' : 'BULK');
     if (!Number.isSafeInteger(quantity) || quantity < 0 || (trackingType === 'SERIALIZED' && (quantity !== 1 || !serialNumber))) throw new Error('Miktar geçersiz; seri numaralı ürünün miktarı 1 ve seri numarası dolu olmalıdır');
     const currentProject = pick(row, 'Proje ID', 'currentProject');
-    if (status === 'IN_USE' || currentProject) throw new Error('Kullanımdaki stok dosyadan alınamaz. Önce müsait stok olarak ekleyip proje atama işlemini kullanın.');
+    if (['IN_USE', 'RETURN_PENDING'].includes(status) || currentProject) throw new Error('Kullanımdaki stok dosyadan alınamaz. Önce müsait stok olarak ekleyip proje atama işlemini kullanın.');
     const [item] = await Equipment.create([{
       name, category: category._id, location: location._id, trackingType: trackingType as 'BULK' | 'SERIALIZED', quantity,
       status: (status || 'AVAILABLE') as import('../models/Equipment').IEquipment['status'], serialNumber: serialNumber ? String(serialNumber) : undefined,

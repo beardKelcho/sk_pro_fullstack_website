@@ -32,7 +32,7 @@ export class ScanController {
             let relatedItemType: 'Project' | 'Maintenance' | 'Other' | undefined;
             let relatedItemId: mongoose.Types.ObjectId | undefined;
 
-            if (equipment.status === 'IN_USE' && equipment.currentProject) {
+            if (['IN_USE', 'RETURN_PENDING'].includes(equipment.status) && equipment.currentProject) {
                 relatedInfo = await Project.findById(equipment.currentProject).select('name status location startDate endDate');
                 relatedItemType = 'Project';
                 relatedItemId = equipment.currentProject;
@@ -60,6 +60,8 @@ export class ScanController {
                 scannedAt: new Date()
             });
 
+            // A repeated physical scan is a new lookup, even when the source row has not changed.
+            res.set('Cache-Control', 'private, no-store');
             res.status(200).json({
                 success: true,
                 equipment,

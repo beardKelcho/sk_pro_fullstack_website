@@ -4,7 +4,7 @@ export interface IInventoryLog extends Document {
     equipment: mongoose.Types.ObjectId;
     user?: mongoose.Types.ObjectId;
     automatedBy?: 'SCHEDULER' | 'CALENDAR';
-    action: 'CHECK_IN' | 'CHECK_OUT' | 'MAINTENANCE_START' | 'MAINTENANCE_END' | 'MOVE' | 'COUNT_UPDATE' | 'DAMAGED' | 'MISSING';
+    action: 'RETURN_PENDING' | 'CHECK_IN' | 'CHECK_OUT' | 'MAINTENANCE_START' | 'MAINTENANCE_END' | 'MOVE' | 'COUNT_UPDATE' | 'DAMAGED' | 'MISSING';
     quantityChanged: number;
     fromLocation?: mongoose.Types.ObjectId;
     toLocation?: mongoose.Types.ObjectId;
@@ -33,7 +33,7 @@ const InventoryLogSchema: Schema = new Schema(
         },
         action: {
             type: String,
-            enum: ['CHECK_IN', 'CHECK_OUT', 'MAINTENANCE_START', 'MAINTENANCE_END', 'MOVE', 'COUNT_UPDATE', 'DAMAGED', 'MISSING'],
+            enum: ['RETURN_PENDING', 'CHECK_IN', 'CHECK_OUT', 'MAINTENANCE_START', 'MAINTENANCE_END', 'MOVE', 'COUNT_UPDATE', 'DAMAGED', 'MISSING'],
             required: true,
         },
         quantityChanged: {

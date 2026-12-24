@@ -40,11 +40,17 @@ test('project snapshots are saved atomically and first version can be restored w
   expect(latest?.changes).toEqual(expect.arrayContaining([expect.objectContaining({ field: 'name', oldValue: 'İkinci ad', newValue: 'İlk ad' })]));
 });
 
+async function receiveSerial(id: string) {
+  const { returnInventory } = await import('../../services/inventoryTransfer.service');
+  await mongoose.connection.transaction(session => returnInventory(id, 1, String(actor), session));
+}
+
 test('failed rollback cannot steal stock or create a history entry', async () => {
   const { client, equipment } = await fixture();
   const first = await projectService.createProject({ name: 'İlk', client: String(client._id), startDate: new Date(), equipment: [String(equipment._id)], createdBy: String(actor) });
   const id = new mongoose.Types.ObjectId(String(first._id));
   await projectService.updateProject(String(id), { status: 'COMPLETED', userId: String(actor) });
+  await receiveSerial(String(equipment._id));
   const second = await projectService.createProject({ name: 'İkinci', client: String(client._id), startDate: new Date(), equipment: [String(equipment._id)], createdBy: String(actor) });
   await expect(rollbackToVersion('Project', id, 1, actor)).rejects.toThrow();
   expect((await Project.findById(id))?.status).toBe('COMPLETED');
@@ -128,8 +134,12 @@ test('GraphQL create, close and delete use the project inventory lifecycle', asy
   const first = await create();
   expect((await Equipment.findById(equipment._id))?.status).toBe('IN_USE');
   await resolvers.Mutation.updateProject(null, { id: String(first?._id), input: { ...input, status: 'COMPLETED' } }, context);
-  expect((await Equipment.findById(equipment._id))?.status).toBe('AVAILABLE');
+  expect((await Equipment.findById(equipment._id))?.status).toBe('RETURN_PENDING');
+  await expect(create()).rejects.toThrow();
+  await receiveSerial(String(equipment._id));
   const second = await create();
+  await expect(resolvers.Mutation.deleteProject(null, { id: String(second?._id) }, context)).rejects.toThrow();
+  await receiveSerial(String(equipment._id));
   await resolvers.Mutation.deleteProject(null, { id: String(second?._id) }, context);
   expect((await Equipment.findById(equipment._id))?.status).toBe('AVAILABLE');
 });

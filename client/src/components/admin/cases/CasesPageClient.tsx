@@ -7,18 +7,38 @@ import { usePermission } from '@/hooks/usePermission';
 import { Permission } from '@/config/permissionCore';
 import Link from 'next/link';
 import { getStoredUserRole } from '@/utils/authStorage';
-import { getCases, getCaseById, deleteCase, processCaseQR, Case } from '@/services/caseService';
+import CaseReceiptDialog from './CaseReceiptDialog';
+import { outstanding, getCases, getCaseById, deleteCase, processCaseQR, Case } from '@/services/caseService';
 import { toast } from 'react-toastify';
 import QRCodePrintModal from '@/components/admin/QRCodePrintModal';
 
 const QRScanner = dynamic(() => import('../QRScanner'), { ssr: false });
 
 const isClosed = (box: Case) => ['COMPLETED', 'CANCELLED'].includes(box.project?.status);
+const canReceive = (box: Case) => ['PROCESSED', 'RETURN_PENDING'].includes(box.status)
+    && box.items.some(item => item.assignment && outstanding(item) > 0);
+const caseStatus = (box: Case) => {
+    if (box.status === 'RETURNED') return 'Teslim alındı';
+    if (box.status === 'EXCEPTION') return 'Sayım tamamlandı · Hasar veya kayıp';
+    if (!box.project) return 'Proje silindi';
+    if (!canReceive(box)) return 'Eski kayıt · Envanterden kontrol edin';
+    const left = box.items.reduce((sum, row) => sum + outstanding(row), 0);
+    const partial = box.items.some(row => row.quantity !== outstanding(row));
+    if (box.status === 'RETURN_PENDING' || isClosed(box)) {
+        const pending = box.items.reduce((sum, row) => sum + (row.awaitingReturn ? outstanding(row) : 0), 0);
+        return (isClosed(box) ? 'Proje kapandı · ' : '') + 'İade bekliyor · ' + pending + ' adet' +
+            (left > pending ? ' · Projede ' + (left - pending) : '');
+    }
+    return partial ? 'Kısmi teslim · ' + left + ' adet kaldı' : 'İşlendi / Çıkış Yapıldı';
+};
 const contentLine = ({ equipment, quantity }: Case['items'][number]) =>
     `${quantity} × ${equipment?.name || 'Silinmiş ekipman'}${equipment?.serialNumber ? ' · ' + equipment.serialNumber : ''}`;
 
 export default function CasesPage() {
-    const canDispatch = usePermission(Permission.EQUIPMENT_UPDATE);
+    const canUpdate = usePermission(Permission.EQUIPMENT_UPDATE);
+    const canScan = usePermission(Permission.QR_SCAN);
+    const canDispatch = canUpdate && canScan;
+    const [receiving, setReceiving] = useState<Case | null>(null);
     const queryClient = useQueryClient();
     const [scanning, setScanning] = useState(false);
     const canManage = ['ADMIN', 'FIRMA_SAHIBI', 'PROJE_YONETICISI'].includes(getStoredUserRole());
@@ -33,12 +53,15 @@ export default function CasesPage() {
             await fetchCases();
         }
     };
+    const [scannedCode, setScannedCode] = useState('');
     const [cases, setCases] = useState<Case[]>([]);
     const [loading, setLoading] = useState(true);
     const [selectedCase, setSelectedCase] = useState<Case | null>(null);
     const [showQRModal, setShowQRModal] = useState(false);
 
     useEffect(() => {
+        const code = new URLSearchParams(window.location.search).get('qr');
+        if (code && /^CASE-[A-Z0-9]{8}$/i.test(code)) setScannedCode(code.toUpperCase());
         fetchCases();
     }, []);
 
@@ -61,7 +84,11 @@ export default function CasesPage() {
             throw new Error('Kasa bulunamadı. Liste yenilendi, kodu kontrol edin.');
         }
         const box = await getCaseById(match._id);
-        if (box.status !== 'PENDING') throw new Error('Bu kasa için çıkış zaten yapıldı.');
+        if (canReceive(box)) {
+            setReceiving(box);
+            return true;
+        }
+        if (box.status !== 'PENDING') throw new Error(caseStatus(box));
         if (!box.project || isClosed(box)) throw new Error('Önce kasaya açık bir proje atayın.');
         if (box.items.some(item => !item.equipment)) throw new Error('Kasada silinmiş ekipman var. İçeriği düzenleyin.');
         const prompt = [box.name, `Proje: ${box.project.name}`, ...box.items.map(contentLine),
@@ -78,6 +105,7 @@ export default function CasesPage() {
         }
     };
 
+    const visibleCases = scannedCode ? cases.filter(box => box.qrCode === scannedCode) : cases;
     const handlePrintQR = (c: Case) => {
         setSelectedCase(c);
         setShowQRModal(true);
@@ -85,6 +113,10 @@ export default function CasesPage() {
 
     return (
         <div className="space-y-6">
+            {scannedCode && <div className="flex flex-wrap gap-3 rounded-lg bg-blue-50 p-3 text-sm dark:bg-blue-950 dark:text-white">
+                <span>Okutulan kasa · {scannedCode}</span>
+                <Link href="/admin/cases/" onClick={() => setScannedCode('')} className="ml-auto underline">Tüm kasaları göster</Link>
+            </div>}
             {/* Header */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                 <div>
@@ -127,12 +159,12 @@ export default function CasesPage() {
                                 <tr>
                                     <td colSpan={6} className="py-8 text-center text-gray-500 dark:text-gray-400">Yükleniyor...</td>
                                 </tr>
-                            ) : cases.length === 0 ? (
+                            ) : visibleCases.length === 0 ? (
                                 <tr>
-                                    <td colSpan={6} className="py-8 text-center text-gray-500 dark:text-gray-400">Henüz hiç kasa oluşturulmamış.</td>
+                                    <td colSpan={6} className="py-8 text-center text-gray-500 dark:text-gray-400">{scannedCode ? 'Bu kodla eşleşen kasa bulunamadı.' : 'Henüz hiç kasa oluşturulmamış.'}</td>
                                 </tr>
                             ) : (
-                                cases.map((c) => (
+                                visibleCases.map((c) => (
                                     <tr key={c._id} className="hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
                                         <td className="py-3 px-4">
                                             <div className="font-medium text-gray-900 dark:text-white">{c.name}</div>
@@ -152,16 +184,21 @@ export default function CasesPage() {
                                                 <details>
                                                     <summary className="cursor-pointer">{c.items.length} çeşit · {c.items.reduce((sum, item) => sum + item.quantity, 0)} adet</summary>
                                                     <ul className="mt-2">
-                                                        {c.items.map((item, index) => <li key={index}>{contentLine(item)}</li>)}
+                                                        {c.items.map((item, index) => <li key={index}>{contentLine(item)}
+                                                            {item.assignment && <div className="text-xs mt-1 mb-2">
+                                                                {item.awaitingReturn && <span>İade bekliyor · </span>}
+                                                                Sağlam {item.returned || 0} · Hasarlı {item.damaged || 0} · Kayıp {item.missing || 0} · Bekleyen {outstanding(item)}
+                                                            </div>}
+                                                        </li>)}
                                                     </ul>
                                                 </details>
                                             </div>
                                         </td>
                                         <td className="py-3 px-4">
-                                            {c.status === 'PROCESSED' ? (
+                                            {c.status !== 'PENDING' ? (
                                                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300">
                                                     <svg className="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path></svg>
-                                                    {isClosed(c) ? 'Proje kapandı' : !c.project ? 'Proje silindi' : 'İşlendi / Çıkış Yapıldı'}
+                                                    {caseStatus(c)}
                                                 </span>
                                             ) : (
                                                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300">
@@ -176,6 +213,14 @@ export default function CasesPage() {
                                             </span>
                                         </td>
                                         <td className="py-3 px-4 text-right">
+                                            {canDispatch && scannedCode && c.status === 'PENDING' && c.project && !isClosed(c) && (
+                                                <button type="button" className="mr-3 text-sm text-blue-600"
+                                                    onClick={() => dispatchCase(c.qrCode).catch(err => toast.error(err.message))}>Çıkışı onayla</button>
+                                            )}
+                                            {canDispatch && canReceive(c) && (
+                                                <button type="button" className="mr-3 text-sm font-semibold text-blue-600 dark:text-blue-300"
+                                                    onClick={() => dispatchCase(c.qrCode).catch(err => toast.error(err.message))}>Teslim al</button>
+                                            )}
                                             {canManage && c.status === 'PENDING' && (
                                                 <>
                                                     <Link className="mr-3 text-sm text-blue-600" href={'/admin/cases/add/?id=' + c._id}>Düzenle</Link>
@@ -201,6 +246,11 @@ export default function CasesPage() {
                 </div>
             </div>
 
+            {receiving && <CaseReceiptDialog box={receiving} close={() => setReceiving(null)} refresh={async () => {
+                void queryClient.invalidateQueries({ queryKey: ['inventory'] });
+                void queryClient.invalidateQueries({ queryKey: ['projects'] });
+                await fetchCases();
+            }} />}
             {/* QR Modal */}
             <QRCodePrintModal
                 isOpen={showQRModal}

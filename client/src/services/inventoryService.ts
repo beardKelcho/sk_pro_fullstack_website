@@ -8,13 +8,15 @@ export interface InventoryItem {
     trackingType: 'SERIALIZED' | 'BULK';
     serialNumber?: string;
     quantity: number;
-    status: 'AVAILABLE' | 'IN_USE' | 'MAINTENANCE' | 'RETIRED' | 'MISSING';
+    status: 'AVAILABLE' | 'IN_USE' | 'RETURN_PENDING' | 'MAINTENANCE' | 'RETIRED' | 'MISSING';
     brand?: string;
     model?: string;
     criticalStockLevel: number;
     qrCode?: string;
     sourceEquipment?: string;
-    allocations?: { _id: string; quantity: number; currentProject?: { name: string; location?: string } }[];
+    currentProject?: { _id: string; name: string; location?: string };
+    currentCase?: { _id: string; name: string; qrCode: string };
+    allocations?: Pick<InventoryItem, '_id' | 'quantity' | 'status' | 'updatedAt' | 'currentProject' | 'currentCase'>[];
     createdAt: string;
     updatedAt: string;
     subComponents?: Array<{

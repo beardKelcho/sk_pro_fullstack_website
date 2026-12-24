@@ -4,7 +4,7 @@ export type InventoryRelations = {
 };
 
 export function withDisplayLocation<T extends InventoryRelations & { status: string }>(item: T) {
-    if (item.status === 'IN_USE' && item.currentProject) {
+    if (['IN_USE', 'RETURN_PENDING'].includes(item.status) && item.currentProject) {
         const { _id, location, name } = item.currentProject;
         return { ...item, location: { _id, name: location || name, type: 'PROJECT' } };
     }

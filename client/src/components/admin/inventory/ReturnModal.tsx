@@ -79,6 +79,8 @@ export default function ReturnModal({ isOpen, onClose, onSuccess, item }: Return
                         {item && (
                             <div className="bg-gray-50 dark:bg-gray-700/50 p-3 rounded-lg text-sm text-gray-600 dark:text-gray-300">
                                 <p><span className="font-semibold">Ekipman:</span> {item.name}</p>
+                                {item.currentProject && <p>Proje · {item.currentProject.name}</p>}
+                                {item.currentCase && <p>Kasa · {item.currentCase.name} ({item.currentCase.qrCode})</p>}
                                 <p><span className="font-semibold">Mevcut Stok (Projede):</span> {item.quantity}</p>
                             </div>
                         )}

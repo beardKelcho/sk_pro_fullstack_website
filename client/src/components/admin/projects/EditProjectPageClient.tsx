@@ -571,7 +571,7 @@ function EditProjectContent() {
                 />
               </div>
               <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-                Aynı toplu stok etiketini tekrar seçmek ek çıkış yapar. Mevcut satırı kaldırıp kaydederseniz o satırın tamamı iade edilir. Kısmi, hasarlı veya kayıp iade için Envanter ekranını kullanın.
+                Aynı toplu stok etiketini tekrar seçmek ek çıkış yapar. Mevcut satırı kaldırınca veya projeyi kapatınca ekipman iade bekler. Teslimi Envanter ya da Kasa Yönetimi ekranında doğrulayın.
               </p>
             </div>
           </div>

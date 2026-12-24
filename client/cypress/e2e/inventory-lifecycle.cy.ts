@@ -83,9 +83,25 @@ describe('Gerçek stok hareketleri', () => {
     cy.wait('@updateProject').its('response.statusCode').should('eq', 200);
     cy.request(api + '/projects/' + project).then(r => {
       expect(r.body.project.status).to.eq(status);
-      expect(r.body.project.equipment).to.have.length(0);
+      expect(r.body.project.equipment).to.have.length(1);
+      expect(r.body.project.equipment[0].status).to.eq('RETURN_PENDING');
+      cy.request({ method: 'DELETE', url: api + '/projects/' + project, failOnStatusCode: false })
+        .its('status').should('eq', 409);
     });
     cy.visit('/admin/inventory/');
+  }
+
+  function receivePending(id: string, count: number) {
+    cy.get('[data-testid=inventory-status-filter]').select('RETURN_PENDING');
+    row(id).should('contain', 'İade bekliyor').and('contain', 'Sahne ' + tag);
+    row(id).find('[title="Projeye Çık"], [title="Sil"]').should('not.exist');
+    cy.request(stock + '/items?location=' + warehouse + '&status=RETURN_PENDING').its('body.pagination.total').should('eq', 0);
+    cy.get(`[data-testid="inventory-return-${id}"]`).click();
+    if (count > 1) cy.get('form input[type=number]').clear().type(String(count));
+    save();
+    cy.wait('@returnStock').its('response.statusCode').should('eq', 200);
+    cy.reload();
+    cy.request(api + '/projects/' + project).its('body.project.equipment').should('have.length', 0);
   }
 
   it('dosya seçimini geri alır, stoğu bir kez içe aktarır ve üç dosya türünü indirir', () => {
@@ -233,7 +249,7 @@ describe('Gerçek stok hareketleri', () => {
     });
   });
 
-  it('kayıp adedi ayırır, eski formu reddeder ve kapanışta yalnızca kalan stoğu iade eder', () => {
+  it('kayıp adedi ayırır, eski formu reddeder ve kapanış sonrası yalnız sağlamları teslim alır', () => {
     add('Kayıp kontrolü ' + tag, 5, undefined, true).then(id => {
       cy.get('@createStock.all').should('have.length', 1);
       assign(id, 3);
@@ -253,6 +269,8 @@ describe('Gerçek stok hareketleri', () => {
         getItem(allocation).its('quantity').should('eq', 2);
         getItem(id).its('quantity').should('eq', 2);
         closeProject('COMPLETED');
+        getItem(id).its('quantity').should('eq', 2);
+        receivePending(allocation, 2);
         getItem(id).its('quantity').should('eq', 4);
         cy.request(stock + '/items?category=' + category + '&status=MISSING').then(({ body }) => {
           expect(body.data).to.have.length(1);
@@ -267,7 +285,7 @@ describe('Gerçek stok hareketleri', () => {
     });
   });
 
-  it('seri numaralı cihaz depodan çıkar ve iş tamamlandığında aynı depoya döner', () => {
+  it('seri numaralı cihaz depodan çıkar ve iş bitince teslim onayıyla aynı depoya döner', () => {
     add('Kamera ' + tag, 1, 'SN' + tag).then(id => {
       assign(id);
       cy.reload();
@@ -281,6 +299,18 @@ describe('Gerçek stok hareketleri', () => {
       cy.get('[data-testid="inventory-location-filter"]').select(warehouse);
       cy.contains('Kayıt bulunamadı').should('exist');
       closeProject('COMPLETED');
+      cy.request(stock + '/items?location=' + warehouse).its('body.pagination.total').should('eq', 0);
+      cy.contains('button', 'QR Tara').click();
+      cy.get('input[name=qrContent]').type('SN' + tag + '{enter}');
+      cy.contains('button', 'İade al veya kayıp bildir').click();
+      cy.contains('button', 'İptal').click();
+      cy.reload();
+      cy.contains('İade bekliyor').should('exist');
+      getItem(id).its('status').should('eq', 'RETURN_PENDING');
+      cy.contains('button', 'İade al veya kayıp bildir').click();
+      save();
+      cy.wait('@returnStock').its('response.statusCode').should('eq', 200);
+      cy.visit('/admin/inventory/');
       row(id).should('contain', 'Müsait').and('contain', 'Depo ' + tag);
       getItem(id).should('include', { quantity: 1, status: 'AVAILABLE', serialNumber: 'SN' + tag });
       cy.request(stock + '/items?location=' + warehouse).its('body.pagination.total').should('eq', 1);
@@ -339,7 +369,11 @@ describe('Gerçek stok hareketleri', () => {
             cy.intercept('GET', '**/api/scan/*').as('scanStock');
             cy.contains('button', 'QR Tara').click();
             cy.contains('button', 'Kamerayı Başlat').click();
-            cy.wait('@scanStock', { requestTimeout: 15000 }).its('response.body.equipment._id').should('eq', id);
+            cy.wait('@scanStock', { requestTimeout: 15000 }).then(({ response }) => {
+              expect(response?.statusCode).to.eq(200);
+              expect(response?.headers['cache-control']).to.contain('no-store');
+              expect(response?.body.equipment._id).to.eq(id);
+            });
             checkStopped();
             cy.location('search').should('eq', '?id=' + id);
             cy.contains('h1', 'Etiket ' + tag).should('be.visible');
@@ -349,6 +383,12 @@ describe('Gerçek stok hareketleri', () => {
           cy.contains('3 Adet').should('be.visible');
           closeProject('COMPLETED');
           scanLabel();
+          cy.contains('section', 'Projelerdeki adetler').should('contain', 'İade bekliyor').and('contain', '2 Adet');
+          cy.get('[data-testid="allocation-return-' + part._id + '"]').click();
+          cy.get('form input[type=number]').clear().type('2');
+          save();
+          cy.wait('@returnStock').its('response.statusCode').should('eq', 200);
+          cy.reload();
           cy.contains('5 Adet').should('be.visible');
           cy.contains('Projelerdeki adetler').should('not.exist');
         });
@@ -356,7 +396,7 @@ describe('Gerçek stok hareketleri', () => {
     });
   });
 
-  it('10 adetten 4 çıkar, 1 iade edilir, proje iptali kalan 3 adedi geri getirir', () => {
+  it('10 adetten 4 çıkar, 1 iade edilir, iptal sonrası kalan 3 adet teslim bekler', () => {
     add('Hoparlör ' + tag, 10).then(id => {
       cy.request(api + '/dashboard/stats').its('body.stats.equipment').as('initialStats');
       assign(id, 4);
@@ -388,6 +428,19 @@ describe('Gerçek stok hareketleri', () => {
         row(id).should('contain', '7 Adet');
         row(part._id).should('contain', '3 Adet');
         closeProject('CANCELLED');
+        getItem(id).its('quantity').should('eq', 7);
+        cy.get<{ total: number; available: number; inUse: number; pendingReturn: number }>('@initialStats').then(initial => {
+          cy.request(api + '/dashboard/stats').its('body.stats.equipment').should('include', {
+            total: initial.total, available: initial.available - 3, inUse: initial.inUse, pendingReturn: initial.pendingReturn + 3,
+          });
+          cy.request(api + '/dashboard/charts').its('body.charts.equipmentStatus').should('deep.include', {
+            name: 'RETURN_PENDING', value: initial.pendingReturn + 3,
+          });
+        });
+        receivePending(part._id, 3);
+        cy.get('@initialStats').then(initial => {
+          cy.request(api + '/dashboard/stats').its('body.stats.equipment').should('deep.equal', initial);
+        });
         row(id).should('contain', '10 Adet').and('contain', 'Müsait');
         cy.request(stock + '/items?category=' + category).then(result => {
           expect(result.body.data).to.have.length(1);
@@ -446,6 +499,10 @@ describe('Gerçek stok hareketleri', () => {
           expect(body.data[0]).to.include({ _id: other, quantity: 2 });
         });
         closeProject('COMPLETED');
+        getItem(id).then(source => {
+          expect(source.quantity).to.eq(0);
+          receivePending(source.allocations[0]._id, 3);
+        });
         row(id).should('contain', '3 Adet').and('contain', 'Müsait');
         row(other).should('contain', '2 Adet');
       });

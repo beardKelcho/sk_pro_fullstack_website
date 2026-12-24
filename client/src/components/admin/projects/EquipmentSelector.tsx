@@ -265,7 +265,7 @@ export default function EquipmentSelector({ selectedEquipment, onSelectionChange
                                         </div>
                                         <div className="text-xs text-gray-500">{item?.serialNumber || id.slice(-6)}</div>
                                         {quantities && onQuantityChange && (quantities[id] === undefined ? (
-                                            <div className="text-xs text-gray-600 dark:text-gray-300">Projede · {item?.quantity ?? '…'} adet</div>
+                                            <div className="text-xs text-gray-600 dark:text-gray-300">{item?.status === 'RETURN_PENDING' ? 'İade bekliyor' : 'Projede'} · {item?.quantity ?? '…'} adet</div>
                                         ) : item?.trackingType !== 'SERIALIZED' && (
                                             <label className="mt-1 flex items-center gap-1 text-xs text-gray-700 dark:text-gray-200">
                                                 Adet
@@ -281,6 +281,8 @@ export default function EquipmentSelector({ selectedEquipment, onSelectionChange
                                     </div>
                                     <button
                                         type="button"
+                                        disabled={item?.status === 'RETURN_PENDING'}
+                                        title={item?.status === 'RETURN_PENDING' ? 'Bekleyen satırı envanterden teslim alın' : 'Ekipmanı çıkar'}
                                         aria-label="Ekipmanı çıkar"
                                         onClick={() => toggleSelection(id)}
                                         className="text-gray-400 hover:text-red-500 lg:opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity"

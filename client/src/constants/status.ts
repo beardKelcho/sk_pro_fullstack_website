@@ -18,6 +18,7 @@ export const TASK_STATUS = {
 
 export const EQUIPMENT_STATUS = {
   AVAILABLE: 'available',
+  RETURN_PENDING: 'return_pending',
   IN_USE: 'in_use',
   MAINTENANCE: 'maintenance',
   DAMAGED: 'damaged',
@@ -43,6 +44,7 @@ export const STATUS_COLORS = {
   [`task_${TASK_STATUS.REVIEW}`]: 'bg-blue-100 text-blue-800',
   [`task_${TASK_STATUS.COMPLETED}`]: 'bg-green-100 text-green-800',
   [`equipment_${EQUIPMENT_STATUS.AVAILABLE}`]: 'bg-green-100 text-green-800',
+  [`equipment_${EQUIPMENT_STATUS.RETURN_PENDING}`]: 'bg-amber-100 text-amber-800',
   [`equipment_${EQUIPMENT_STATUS.IN_USE}`]: 'bg-yellow-100 text-yellow-800',
   [`equipment_${EQUIPMENT_STATUS.MAINTENANCE}`]: 'bg-blue-100 text-blue-800',
   [`equipment_${EQUIPMENT_STATUS.DAMAGED}`]: 'bg-red-100 text-red-800',
@@ -61,6 +63,7 @@ export const STATUS_NAMES = {
   [`task_${TASK_STATUS.REVIEW}`]: 'İncelemede',
   [`task_${TASK_STATUS.COMPLETED}`]: 'Tamamlandı',
   [`equipment_${EQUIPMENT_STATUS.AVAILABLE}`]: 'Müsait',
+  [`equipment_${EQUIPMENT_STATUS.RETURN_PENDING}`]: 'İade bekliyor',
   [`equipment_${EQUIPMENT_STATUS.IN_USE}`]: 'Kullanımda',
   [`equipment_${EQUIPMENT_STATUS.MAINTENANCE}`]: 'Bakımda',
   [`equipment_${EQUIPMENT_STATUS.DAMAGED}`]: 'Arızalı',

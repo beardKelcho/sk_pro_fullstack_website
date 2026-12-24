@@ -5,6 +5,7 @@ import {
     getCases,
     getCaseById,
     processCaseQR,
+    receiveCase,
 } from '../controllers/case.controller';
 import { authenticate, authorize, requirePermission } from '../middleware/auth.middleware';
 import { Permission } from '../config/permissions';
@@ -16,6 +17,7 @@ router.use(authenticate);
 const manageCases = authorize('ADMIN', 'FIRMA_SAHIBI', 'PROJE_YONETICISI');
 
 // Kasa çıkışı stok değiştirir. Salt okunur tarama yetkisi yeterli değildir.
+router.post('/receive', requirePermission(Permission.QR_SCAN), requirePermission(Permission.EQUIPMENT_UPDATE), receiveCase);
 router.post('/process-qr', requirePermission(Permission.QR_SCAN), requirePermission(Permission.EQUIPMENT_UPDATE), processCaseQR);
 
 router

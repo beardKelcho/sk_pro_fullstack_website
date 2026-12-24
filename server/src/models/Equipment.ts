@@ -8,7 +8,7 @@ export interface IEquipment extends Omit<Document, 'model'> {
   trackingType: 'SERIALIZED' | 'BULK';
   serialNumber?: string;
   quantity: number;
-  status: 'AVAILABLE' | 'IN_USE' | 'MAINTENANCE' | 'RETIRED' | 'MISSING';
+  status: 'AVAILABLE' | 'IN_USE' | 'RETURN_PENDING' | 'MAINTENANCE' | 'RETIRED' | 'MISSING';
   notes?: string;
   brand?: string;
   model?: string;
@@ -18,6 +18,7 @@ export interface IEquipment extends Omit<Document, 'model'> {
   createdAt: Date;
   updatedAt: Date;
   currentProject?: mongoose.Types.ObjectId | null;
+  currentCase?: mongoose.Types.ObjectId;
   sourceEquipment?: mongoose.Types.ObjectId;
   subComponents?: Array<{
     name: string;
@@ -57,6 +58,7 @@ const EquipmentSchema: Schema = new Schema(
       default: null,
       index: true,
     },
+    currentCase: { type: mongoose.Schema.Types.ObjectId, ref: 'Case' },
     sourceEquipment: { type: mongoose.Schema.Types.ObjectId, ref: 'Equipment', index: true },
     trackingType: {
       type: String,
@@ -77,7 +79,7 @@ const EquipmentSchema: Schema = new Schema(
     },
     status: {
       type: String,
-      enum: ['AVAILABLE', 'IN_USE', 'MAINTENANCE', 'RETIRED', 'MISSING'],
+      enum: ['AVAILABLE', 'IN_USE', 'RETURN_PENDING', 'MAINTENANCE', 'RETIRED', 'MISSING'],
       default: 'AVAILABLE',
       index: true,
     },

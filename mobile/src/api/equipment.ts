@@ -8,7 +8,7 @@ export interface Equipment {
   trackingType: 'SERIALIZED' | 'BULK';
   model?: string;
   serialNumber?: string;
-  status: 'AVAILABLE' | 'IN_USE' | 'MAINTENANCE' | 'RETIRED' | 'MISSING';
+  status: 'AVAILABLE' | 'IN_USE' | 'RETURN_PENDING' | 'MAINTENANCE' | 'RETIRED' | 'MISSING';
   location?: string;
   purchaseDate?: string;
   notes?: string;

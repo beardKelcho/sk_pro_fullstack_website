@@ -31,6 +31,7 @@ describe('Kasa ve proje stok döngüsü', () => {
     cy.intercept('POST', '**/api/cases').as('create');
     cy.intercept('PUT', '**/api/cases/*').as('save');
     cy.intercept('DELETE', '**/api/cases/*').as('remove');
+    cy.intercept('POST', '**/api/cases/receive').as('receive');
     cy.intercept('POST', '**/api/cases/process-qr').as('scan');
     cy.visit('/admin/cases/');
     cy.contains('Yeni Kasa Ekle').click();
@@ -101,7 +102,7 @@ describe('Kasa ve proje stok döngüsü', () => {
     checkStock(5);
   });
 
-  it('proje QR ile yalnız seçilen adedi çıkarır, tekrar okumada korur ve satır kaldırılınca iade eder', () => {
+  it('proje QR ile yalnız seçilen adedi çıkarır, tekrar okumada korur ve satır kaldırılınca teslim onayı bekler', () => {
     const qr = 'input[placeholder="QR kod okutun..."]';
     const amount = 'input[aria-label="' + item + ' çıkış adedi"]';
     cy.intercept('POST', '**/api/projects').as('addJob');
@@ -137,6 +138,16 @@ describe('Kasa ve proje stok döngüsü', () => {
       cy.get('[aria-label="Ekipmanı çıkar"]').focus().click();
       cy.get('form button[type=submit]').click();
       cy.wait('@editJob').its('response.statusCode').should('eq', 200);
+      checkStock(2);
+      edit();
+      cy.contains('İade bekliyor · 3 adet').should('exist');
+      cy.request(api + '/inventory/items/' + equipment).then(({ body }) => {
+        const allocation = body.data.allocations[0];
+        expect(allocation.status).to.eq('RETURN_PENDING');
+        cy.request('POST', api + '/inventory/return-to-warehouse', {
+          equipmentId: allocation._id, quantity: 3, expectedUpdatedAt: allocation.updatedAt,
+        });
+      });
       checkStock(5);
     });
   });
@@ -149,6 +160,8 @@ describe('Kasa ve proje stok döngüsü', () => {
       cy.loginAsUser(body.user.email, 'RoleTest!937');
       cy.request(api + '/scan/' + equipment).its('body.equipment._id').should('eq', equipment);
       cy.request({ method: 'POST', url: cases + '/process-qr', body: { qrCode }, failOnStatusCode: false })
+        .its('status').should('eq', 403);
+      cy.request({ method: 'POST', url: cases + '/receive', body: { qrCode }, failOnStatusCode: false })
         .its('status').should('eq', 403);
       cy.loginAsAdmin();
       cy.request('DELETE', api + '/users/' + body.user._id);
@@ -211,7 +224,42 @@ describe('Kasa ve proje stok döngüsü', () => {
     cy.get('form button[type=submit]').click();
     cy.wait('@closeProject').its('response.statusCode').should('eq', 200);
     cy.visit('/admin/cases/');
-    row().should('contain', 'Proje kapandı');
+    row().should('contain', 'Proje kapandı').and('contain', 'İade bekliyor');
+    checkStock(2);
+    cy.loginAsUser('case-depo_sorumlusu-' + tag + '@example.com', password);
+    cy.visit('/admin/cases/');
+    cy.contains('button', 'Kasa QR Tara').click();
+    cy.get('input[name=qrContent]').type(qrCode + '{enter}');
+    cy.get('dialog button[type=submit]').should('be.disabled');
+    cy.contains('button', 'Kalanı sağlam işaretle').click();
+    cy.contains('button', 'Vazgeç').click();
+    checkStock(2);
+    cy.visit('/admin/inventory/');
+    cy.contains('button', 'QR Tara').click();
+    cy.get('input[name=qrContent]').type(qrCode + '{enter}');
+    cy.location('search').should('eq', '?qr=' + qrCode);
+    cy.contains('Okutulan kasa').should('exist');
+    checkStock(2);
+    row().contains('button', 'Teslim al').click();
+    cy.get('dialog input').first().type('1');
+    cy.contains('button', 'Teslimi kaydet').click();
+    cy.wait('@receive').its('response.statusCode').should('eq', 200);
+    cy.reload();
+    row().should('contain', 'İade bekliyor · 2 adet');
+    checkStock(3);
+    row().contains('button', 'Teslim al').click();
+    cy.contains('button', 'Kalanı sağlam işaretle').click();
+    cy.contains('button', 'Teslimi kaydet').click();
+    cy.wait('@receive').its('response.statusCode').should('eq', 200);
+    cy.reload();
+    row().should('contain', 'Teslim alındı');
+    row().find('button').should('not.contain', 'Teslim al');
+    cy.visit('/admin/qr-codes/');
+    cy.contains('button', 'QR Tara').click();
+    cy.get('input[name=qrContent]').type(qrCode + '{enter}');
+    cy.location('search').should('eq', '?qr=' + qrCode);
+    row().should('contain', 'Teslim alındı');
+    checkStock(5);
     cy.visit('/admin/inventory/');
     cy.get('[data-testid="inventory-edit-' + equipment + '"]').closest('tr')
       .should('contain', '5 Adet').and('contain', 'Müsait');
@@ -270,9 +318,41 @@ describe('Kasa ve proje stok döngüsü', () => {
     cy.request({method:'DELETE',url:cases + '/' + id,failOnStatusCode:false}).its('status').should('eq',409);
     row().should('contain','Çıkış Yapıldı').and('not.contain','Düzenle');
     cy.request('PUT', api + '/projects/' + project, {status:'COMPLETED'});
-    checkStock(5);
+    checkStock(2);
     cy.reload();
     row().should('contain', 'Proje kapandı');
+    cy.contains('button', 'Kasa QR Tara').click();
+    cy.get('input[name=qrContent]').type(qrCode + '{enter}');
+    cy.get('dialog input').eq(0).type('1');
+    cy.get('dialog input').eq(1).type('1');
+    cy.get('dialog input').eq(2).type('2');
+    cy.get('dialog button[type=submit]').should('be.disabled');
+    cy.get('dialog input').eq(2).clear().type('1');
+    cy.contains('button', 'Teslimi kaydet').click();
+    cy.wait('@receive').its('response.statusCode').should('eq', 200);
+    cy.reload();
+    row().should('contain', 'Hasar veya kayıp');
+    row().contains('summary', '1 çeşit').click();
+    row().should('contain', 'Sağlam 1 · Hasarlı 1 · Kayıp 1 · Bekleyen 0');
+    checkStock(3);
+    cy.request(api + '/inventory/items?category=' + category).then(({ body: records }) => {
+      expect(records.data.map((e: { status: string }) => e.status).sort()).to.deep.eq(['AVAILABLE', 'MAINTENANCE', 'MISSING']);
+      expect(records.data.reduce((n: number, e: { quantity: number }) => n + e.quantity, 0)).to.eq(5);
+      for (const record of records.data) {
+        if (record.status === 'MAINTENANCE') {
+          cy.request(api + '/maintenance?equipment=' + record._id).then(({ body: repairs }) => {
+            expect(repairs.maintenances).to.have.length(1);
+            const repair = repairs.maintenances[0];
+            expect(repair.status).to.eq('IN_PROGRESS');
+            const url = api + '/maintenance/' + repair._id;
+            cy.request('PUT', url, { status: 'COMPLETED' });
+            cy.request(api + '/inventory/items/' + record._id).its('body.data.status').should('eq', 'AVAILABLE');
+            cy.request('DELETE', url);
+          });
+        }
+        if (record._id !== equipment) cy.request('DELETE', api + '/inventory/items/' + record._id);
+      }
+    });
     cy.request({method:'POST',url:cases,body:{name,project,items:[{equipment,quantity:1}]},failOnStatusCode:false}).its('status').should('eq',400);
   });
 });

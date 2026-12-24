@@ -20,8 +20,11 @@ const PieChartWidget: React.FC<PieChartWidgetProps> = ({ widget, chartData, isEd
     if (chartType === 'equipment_status' && chartData?.equipmentStatus) {
       return chartData.equipmentStatus.map((item: any) => ({
         name: item.name === 'AVAILABLE' ? 'Müsait' :
+              item.name === 'RETURN_PENDING' ? 'İade bekliyor' :
               item.name === 'IN_USE' ? 'Kullanımda' :
               item.name === 'MAINTENANCE' ? 'Bakımda' :
+              item.name === 'MISSING' ? 'Kayıp' :
+              item.name === 'RETIRED' ? 'Kullanım dışı' :
               item.name === 'DAMAGED' ? 'Arızalı' : item.name,
         value: item.value || item.count || 0,
       }));

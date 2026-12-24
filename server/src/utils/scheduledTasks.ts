@@ -128,6 +128,15 @@ export const scheduleEquipmentStatusCheck = () => {
   logger.info('Ekipman durum kontrolü zamanlandı (Her gün 10:00)');
 };
 
+// Every stock row represents one or more physical units. Partial receipts
+// reduce that row, so the reminder must use its remaining quantity.
+export async function outstandingQuantity(projectId: string) {
+  const equipment = await Equipment.find({
+    currentProject: projectId, status: { $in: ['IN_USE', 'RETURN_PENDING'] },
+  }).select('quantity').lean();
+  return equipment.reduce((sum, row) => sum + row.quantity, 0);
+}
+
 // Geciken Ekipman İade Kontrolü (her gün saat 11:00'da)
 export const scheduleOverdueEquipmentCheck = () => {
   cron.schedule('0 11 * * *', async () => {
@@ -146,15 +155,9 @@ export const scheduleOverdueEquipmentCheck = () => {
       let totalOverdue = 0;
 
       for (const project of overdueProjects) {
-        // Bu projede hala IN_USE olarak görünen ekipmanları bul
-        const overdueEquipment = await Equipment.find({
-          _id: { $in: project.equipment },
-          status: 'IN_USE',
-          currentProject: project._id
-        });
-
-        if (overdueEquipment.length > 0) {
-          totalOverdue += overdueEquipment.length;
+        const quantity = await outstandingQuantity(String(project._id));
+        if (quantity > 0) {
+          totalOverdue += quantity;
           // Ekip üyelerine bildirim gönder
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const teamIds = (project.team as any[]).map(t => t._id);
@@ -163,7 +166,7 @@ export const scheduleOverdueEquipmentCheck = () => {
               teamIds,
               'SYSTEM', // Gecikme uyarısı
               'Geciken Ekipman İadesi',
-              `${project.name} projesinin süresi doldu ancak ${overdueEquipment.length} adet ekipman hala depoya iade edilmedi.`,
+              `${project.name} projesinin süresi doldu ancak ${quantity} adet ekipman hâlâ depoya iade edilmedi.`,
               project._id.toString()
             );
           }

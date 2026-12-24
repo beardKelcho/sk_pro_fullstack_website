@@ -2,6 +2,8 @@ import path from 'path';
 import fs from 'fs';
 import { normalizePath, pathToUrl } from '../utils/pathNormalizer';
 import { checkAndOptimizeImage } from '../utils/imageOptimizer';
+import { isStaging } from '../config/staging';
+import { storeFile, listPrivateFiles, removeFile } from './stagingFiles';
 import { isCloudStorage } from '../config/storage';
 import { ALL_UPLOAD_TYPES_WITH_ALL, normalizeUploadType } from '../config/uploadTypes';
 import { uploadToCloudinary, deleteFromCloudinary } from './cloudinaryService';
@@ -87,6 +89,7 @@ export class UploadService {
         const safeType = allowedTypes.has(fileType) ? fileType : 'general';
         page = Math.max(1, page || 1);
         limit = Math.min(200, Math.max(1, limit || 50));
+        if (isStaging()) return listPrivateFiles(safeType, page, limit, searchTerm);
         if (isCloudStorage()) {
             const provider = cloudProvider();
             const contains = new RegExp(searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
@@ -189,6 +192,7 @@ export class UploadService {
             hasBuffer: !!file.buffer
         });
 
+        if (isStaging()) return storeFile(file, type, managed ? 'private' : 'site');
         // Cloud storage kullanılıyorsa
         if (isCloudStorage()) {
             if (!file.buffer) throw new Error('Bulut yüklemesi için dosya içeriği alınamadı');
@@ -283,6 +287,7 @@ export class UploadService {
         if (await SiteImage.exists({ path: target })) {
             throw new Error('Site görselini medya kütüphanesinden silin');
         }
+        if (isStaging()) return removeFile(target, 'private');
         if (!isCloudStorage()) return this.deleteFile(filename, type, userId);
         const record = await ManagedUpload.findOne({ provider: cloudProvider(), path: target });
         if (!record) throw new Error('File not found');
@@ -293,6 +298,7 @@ export class UploadService {
     async deleteFile(filename: string, type: string = 'general', userId?: string, kind?: 'image' | 'video' | 'raw') {
         const normalizedType = normalizeUploadType(type);
         const storageTarget = buildStorageTarget(filename, normalizedType);
+        if (isStaging()) return removeFile(storageTarget, 'site');
         logger.info(`🗑️  Delete request received:`, { filename, type: normalizedType, storageTarget, userId });
 
         if (isCloudStorage()) {

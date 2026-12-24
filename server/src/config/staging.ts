@@ -1,4 +1,5 @@
 import type { Express } from 'express';
+import { createECDH, hkdfSync } from 'node:crypto';
 
 export const isStaging = () => process.env.APP_ENV === 'staging';
 
@@ -29,6 +30,17 @@ export function configureStaging(env: NodeJS.ProcessEnv): boolean {
     throw new Error('Expected a dedicated skpro_staging Atlas database and user');
   }
   env.MONGO_URI = env.STAGING_MONGO_URI;
+  // Keep browser subscriptions valid across deploys using a dedicated Render secret.
+  if (env.STAGING_VAPID_SEED && !env.VAPID_PUBLIC_KEY && !env.VAPID_PRIVATE_KEY) {
+    if (env.STAGING_VAPID_SEED.length < 32) throw new Error('Use a generated staging push secret');
+    const privateKey = Buffer.from(hkdfSync('sha256', env.STAGING_VAPID_SEED,
+      Buffer.alloc(0), 'skpro:staging:web-push:v1', 32));
+    const keyPair = createECDH('prime256v1');
+    keyPair.setPrivateKey(privateKey);
+    env.VAPID_PRIVATE_KEY = privateKey.toString('base64url');
+    env.VAPID_PUBLIC_KEY = keyPair.getPublicKey().toString('base64url');
+    env.VAPID_SUBJECT = env.FRONTEND_URL;
+  }
   return true;
 }
 

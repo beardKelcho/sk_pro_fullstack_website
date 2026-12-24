@@ -1,4 +1,6 @@
 import { Request, Response } from 'express';
+import { isStaging } from '../config/staging';
+import { storeFile, libraryPrefix, removeFile } from '../services/stagingFiles';
 import Media from '../models/Media';
 import About from '../models/About';
 import { SiteContent } from '../models/SiteContent';
@@ -37,6 +39,7 @@ export const getMedia = async (req: Request, res: Response) => {
 };
 
 export const uploadMedia = async (req: Request, res: Response) => {
+    let stagedPath: string | undefined;
     try {
         if (!req.file?.buffer?.length) {
             return res.status(400).json({ success: false, message: 'Desteklenen bir görsel veya video dosyası seçin' });
@@ -46,11 +49,13 @@ export const uploadMedia = async (req: Request, res: Response) => {
         // Determine resource type based on mimetype
         const resourceType = file.mimetype.startsWith('video') ? 'video' : 'image';
 
-        // Upload to Cloudinary
-        const result = await uploadToCloudinary(file.buffer, file.originalname, {
-            folder: 'skproduction/library',
-            resource_type: resourceType
-        });
+        const stored = isStaging() ? await storeFile(file, 'gallery', 'library') : null;
+        stagedPath = stored?.path;
+        const result = stored ? { secure_url: stored.url, public_id: undefined } :
+            await uploadToCloudinary(file.buffer, file.originalname, {
+                folder: 'skproduction/library',
+                resource_type: resourceType
+            });
 
         // Save to DB
         const media = await Media.create({
@@ -68,6 +73,7 @@ export const uploadMedia = async (req: Request, res: Response) => {
         });
 
     } catch (error) {
+        if (stagedPath) await removeFile(stagedPath, 'library').catch(() => undefined);
         logger.error('Upload Media Error:', error);
         res.status(500).json({ success: false, message: 'Dosya yüklenirken hata oluştu' });
     }
@@ -100,8 +106,11 @@ export const deleteMedia = async (req: Request, res: Response) => {
             });
         }
 
-        // Delete from Cloudinary
-        if (media.publicId) {
+        if (isStaging()) {
+            if (media.url.startsWith(libraryPrefix)) {
+                await removeFile('gallery/' + media.url.slice(libraryPrefix.length), 'library');
+            }
+        } else if (media.publicId) {
             const deleted = await cloudinary.uploader.destroy(media.publicId, { resource_type: media.type });
             if (!['ok', 'not found'].includes(deleted?.result)) {
                 return res.status(502).json({ success: false, message: 'Medya sağlayıcıdan silinemedi, kayıt korundu.' });

@@ -4,18 +4,21 @@
  */
 
 import multer from 'multer';
+import { tmpdir } from 'node:os';
+import { isStaging } from './staging';
 import path from 'path';
 import fs from 'fs';
 import logger from '../utils/logger';
 import { normalizeUploadType } from './uploadTypes';
 
-export type StorageType = 'local' | 'cloudinary' | 's3';
+export type StorageType = 'local' | 'cloudinary' | 's3' | 'gridfs';
 
 /**
  * Storage type'ı environment variable'dan al
  * Default: 'local' (development için)
  */
 export const getStorageType = (): StorageType => {
+  if (isStaging()) return 'gridfs';
   const storageType = (process.env.STORAGE_TYPE || 'local').toLowerCase() as StorageType;
   return ['local', 'cloudinary', 's3'].includes(storageType) ? storageType : 'local';
 };
@@ -83,6 +86,9 @@ export const createStorage = (): multer.StorageEngine => {
   const uploadDir = path.join(process.cwd(), 'uploads');
 
   switch (storageType) {
+    case 'gridfs':
+      // Spool large uploads outside the public directory until validation completes.
+      return multer.diskStorage({ destination: tmpdir() });
     case 'cloudinary':
       logger.info('📦 Using Cloudinary storage');
       return createCloudinaryStorage();

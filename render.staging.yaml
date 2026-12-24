@@ -27,9 +27,11 @@ services:
         generateValue: true
       - key: STAGING_INITIAL_PASSWORD
         generateValue: true
+      - key: STAGING_VAPID_SEED
+        generateValue: true
       - key: REDIS_ENABLED
         value: "false"
       - key: STORAGE_TYPE
-        value: local
+        value: gridfs
       # Set STAGING_MONGO_URI in the service's Environment after reserving its URL.
       # Without that variable, only liveness and a 503 readiness response are served.

@@ -1,6 +1,7 @@
 import express from 'express';
 import request from 'supertest';
 import { randomBytes } from 'crypto';
+import webpush from 'web-push';
 import { configureStaging, serveSetupOnly, bootstrapStagingAdmin } from '../../config/staging';
 import { getAllowedClientOrigins } from '../../config/clientOrigins';
 import User from '../../models/User';
@@ -10,9 +11,28 @@ const settings = { APP_ENV: 'staging', RENDER_GIT_BRANCH: 'develop', FRONTEND_UR
 const database = 'mongodb+srv://skpro_staging:example@cluster.mongodb.net/skpro_staging?retryWrites=true&w=majority';
 
 it('keeps production unchanged', () => {
-  const env = { MONGO_URI: 'original', RENDER_GIT_BRANCH: 'main' };
+  const env: NodeJS.ProcessEnv = { MONGO_URI: 'original', RENDER_GIT_BRANCH: 'main',
+    STAGING_VAPID_SEED: randomBytes(32).toString('hex') };
   expect(configureStaging(env)).toBe(true);
   expect(env.MONGO_URI).toBe('original');
+  expect(env.VAPID_PUBLIC_KEY).toBeUndefined();
+});
+
+it('preserves valid push keys across staging restarts without sharing production keys', () => {
+  const start = (seed: string) => {
+    const env: NodeJS.ProcessEnv = { ...settings, STAGING_MONGO_URI: database, STAGING_VAPID_SEED: seed };
+    configureStaging(env);
+    return env;
+  };
+  const seed = randomBytes(32).toString('hex');
+  const first = start(seed);
+  expect(first.VAPID_SUBJECT).toBe(frontend);
+  expect(first.VAPID_PUBLIC_KEY).toHaveLength(87);
+  expect(first.VAPID_PRIVATE_KEY).toHaveLength(43);
+  webpush.setVapidDetails(frontend, first.VAPID_PUBLIC_KEY || '', first.VAPID_PRIVATE_KEY || '');
+  expect(start(seed).VAPID_PUBLIC_KEY).toBe(first.VAPID_PUBLIC_KEY);
+  expect(start(randomBytes(32).toString('hex')).VAPID_PUBLIC_KEY).not.toBe(first.VAPID_PUBLIC_KEY);
+  expect(() => start('weak')).toThrow();
 });
 
 it('only accepts the dedicated Atlas database for staging', () => {

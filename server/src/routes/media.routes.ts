@@ -1,13 +1,15 @@
 import express from 'express';
 import { getMedia, uploadMedia, deleteMedia } from '../controllers/media.controller';
+import { isStaging } from '../config/staging';
+import { serveFile, libraryPrefix } from '../services/stagingFiles';
+import Media from '../models/Media';
 import multer from 'multer';
 import { Role } from "../config/permissions";
 import { authenticate, authorize } from '../middleware/auth.middleware';
 
 const router = express.Router();
 
-// The site library streams the buffer to Cloudinary, even if ordinary file
-// uploads are stored on disk. Never create an untracked local copy here.
+// Only the public site library uses this in-memory uploader.
 const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: 50 * 1024 * 1024 },
@@ -16,6 +18,17 @@ const upload = multer({
         const video = /^video\//i.test(file.mimetype) && /\.(mp4|webm|mov|avi)$/i.test(file.originalname);
         done(null, image || video);
     },
+});
+
+router.get('/file/:filename', async (req, res, next) => {
+    try {
+        if (!isStaging() || !await Media.exists({ url: libraryPrefix + req.params.filename })) {
+            return res.sendStatus(404);
+        }
+        return await serveFile(req, res, 'gallery/' + req.params.filename, 'library');
+    } catch (error) {
+        next(error);
+    }
 });
 
 router.get('/', authenticate, authorize(Role.PROJE_YONETICISI, Role.DEPO_SORUMLUSU), getMedia);

@@ -1,6 +1,7 @@
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import { isStaging } from '../config/staging';
 import { createStorage } from '../config/storage';
 
 // Upload klasörünü oluştur (local storage için)
@@ -10,7 +11,8 @@ if (!fs.existsSync(uploadDir)) {
 }
 
 // Storage engine oluştur (local/cloudinary/s3)
-const storage = createStorage();
+// Invalid site metadata can be rejected after multer runs. Leave no temporary file behind.
+const storage = isStaging() ? multer.memoryStorage() : createStorage();
 
 // File filter
 const fileFilter = (req: unknown, file: Express.Multer.File, cb: multer.FileFilterCallback) => {

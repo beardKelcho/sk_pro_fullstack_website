@@ -3,6 +3,8 @@ import siteService from '../services/site.service';
 import logger from '../utils/logger';
 import { AppError } from '../types/common';
 import path from 'node:path';
+import { isStaging } from '../config/staging';
+import { serveFile, removeFile, siteUrl } from '../services/stagingFiles';
 import { getStorageType } from '../config/storage';
 // Direct model access only for serveImageById logic if needed, or move serve logic to service?
 
@@ -40,6 +42,9 @@ export const getImageById = async (req: Request, res: Response) => {
 export const serveImageById = async (req: Request, res: Response) => {
   try {
     const image = await siteService.getImageById(req.params.id);
+    if (isStaging() && image.url === siteUrl(req.params.id) && typeof image.path === 'string') {
+      return await serveFile(req, res, image.path, 'site');
+    }
     if (typeof image.url === 'string' && /^https?:\/\//i.test(image.url)) {
       return res.redirect(image.url);
     }
@@ -57,6 +62,7 @@ export const serveImageById = async (req: Request, res: Response) => {
 };
 
 export const createImage = async (req: Request, res: Response) => {
+  let stagedPath: string | undefined;
   try {
     logger.info(`📸 Create image request:`, {
       userId: req.user?.id,
@@ -83,6 +89,7 @@ export const createImage = async (req: Request, res: Response) => {
 
       const uploadedFile = await uploadService.uploadFile(req.file, fileType, req.user?.id);
 
+      if (isStaging()) stagedPath = uploadedFile.path;
       logger.info(`✅ File uploaded successfully:`, {
         filename: uploadedFile.filename,
         url: uploadedFile.url,
@@ -98,6 +105,12 @@ export const createImage = async (req: Request, res: Response) => {
         mimetype: uploadedFile.mimetype,
         size: uploadedFile.size
       };
+      if (stagedPath) {
+        // Use the generated GridFS ID for a stable public URL, never the private /uploads route.
+        const id = path.parse(stagedPath).name;
+        imageData._id = id;
+        imageData.url = siteUrl(id);
+      }
     }
 
     const image = await siteService.createImage(imageData);
@@ -105,6 +118,7 @@ export const createImage = async (req: Request, res: Response) => {
 
     res.status(201).json({ success: true, image });
   } catch (error: unknown) {
+    if (stagedPath) await removeFile(stagedPath, 'site').catch(() => undefined);
     logger.error('❌ Resim oluşturma hatası:', error);
     const appError = error instanceof AppError ? error : new AppError('Hata oluştu');
     res.status(appError.statusCode || 500).json({ success: false, message: appError.message });
@@ -166,6 +180,7 @@ export const deleteImage = async (req: Request, res: Response) => {
 
         await uploadService.deleteFile(image.path || image.filename, image.category || 'general');
       } catch (err) {
+        if (isStaging() && (err as Error).message !== 'File not found') throw err;
         logger.warn(`Dosya silinirken hata (DB'den silinecek): ${err}`);
       }
     }
@@ -196,6 +211,7 @@ export const deleteMultipleImages = async (req: Request, res: Response) => {
           await uploadService.deleteFile(image.path || image.filename, image.category || 'general');
         }
       } catch (err) {
+        if (isStaging() && (err as Error).message !== 'File not found') throw err;
         logger.warn(`Toplu silme sırasında dosya silme hatası (ID: ${id}):`, err);
       }
     }

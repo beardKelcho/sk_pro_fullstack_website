@@ -26,6 +26,7 @@ import path from 'path';
 import { initMongooseQueryMonitor } from './utils/monitoring/dbQueryMonitor';
 import { detectSlowQueries } from './utils/queryOptimizer';
 import { getAllowedClientOrigins, getPrimaryClientOrigin } from './config/clientOrigins';
+import { serveFile, verifyStagingStorage } from './services/stagingFiles';
 import { getStorageType } from './config/storage';
 import { authenticate, requirePermission } from './middleware/auth.middleware';
 import { Permission } from './config/permissions';
@@ -145,7 +146,12 @@ app.use(csrfOriginCheck(corsAllowedOrigins, previewOrigins));
 app.use('/api', apiVersioning);
 
 // Yerel dosyaları yalnızca dosya listesini görme yetkisi olan oturumlar açabilir.
-if (getStorageType() === 'local') {
+if (isStaging()) {
+  app.get('/uploads/:folder/:filename', authenticate, requirePermission(Permission.FILE_VIEW),
+    (req, res, next) => {
+      serveFile(req, res, req.params.folder + '/' + req.params.filename, 'private').catch(next);
+    });
+} else if (getStorageType() === 'local') {
   app.use('/uploads', authenticate, requirePermission(Permission.FILE_VIEW),
     express.static(path.join(process.cwd(), 'uploads'), {
       index: false, redirect: false,
@@ -238,8 +244,10 @@ const startServer = async () => {
         logger.info('🔍 Slow query detection enabled (threshold: 1000ms)');
       }
       // MongoDB bağlandıktan sonra zamanlanmış görevleri başlat
-      if (isStaging()) await bootstrapStagingAdmin();
-      else startScheduledTasks();
+      if (isStaging()) {
+        await bootstrapStagingAdmin();
+        await verifyStagingStorage().catch(() => logger.error('Staging file storage verification failed'));
+      } else startScheduledTasks();
     }).catch((dbError) => {
       logger.error('MongoDB bağlantısı başarısız:', dbError);
       logger.warn('⚠️  API endpoint\'leri çalışmayabilir. MongoDB bağlantısını kontrol edin.');

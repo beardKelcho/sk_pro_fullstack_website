@@ -29,6 +29,7 @@ import monitoringRoutes from './monitoring.routes';
 import calendarRoutes from './calendar.routes';
 import calendarIntegrationRoutes from './calendarIntegration.routes';
 import mongoose from 'mongoose';
+import { stagingStorageReady } from '../services/stagingFiles';
 import webhookRoutes from './webhook.routes';
 import commentRoutes from './comment.routes';
 import emailTemplateRoutes from './emailTemplate.routes';
@@ -136,6 +137,8 @@ router.get('/readyz', async (_req, res) => {
       ...(process.env.APP_ENV === 'staging' && {
         environment: 'staging',
         commit: process.env.RENDER_GIT_COMMIT,
+        storage: stagingStorageReady() ? 'verified' : 'unverified',
+        webPush: Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY),
       }),
       redis: redisEnabled ? 'ready' : 'disabled',
     });

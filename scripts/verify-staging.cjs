@@ -21,7 +21,8 @@ async function apiReady(sha, { frontend, backend }, request = fetch) {
       response.headers.get('access-control-allow-credentials') !== 'true') return false;
   const health = await response.json();
   return health.status === 'ready' && health.environment === 'staging' &&
-    health.database === 'connected' && health.commit === sha;
+    health.database === 'connected' && health.commit === sha &&
+    health.storage === 'verified' && health.webPush === true;
 }
 
 async function verify() {

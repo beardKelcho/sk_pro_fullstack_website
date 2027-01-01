@@ -1,4 +1,5 @@
 import swaggerJsdoc from 'swagger-jsdoc';
+import { version } from '../../package.json';
 import swaggerUi from 'swagger-ui-express';
 import { Express } from 'express';
 import logger from '../utils/logger';
@@ -8,7 +9,7 @@ const options: swaggerJsdoc.Options = {
     openapi: '3.0.0',
     info: {
       title: 'SK Production API',
-      version: '1.0.0',
+      version,
       description: 'SK Production API Documentation - Equipment Management, Project Tracking, and Task Management System',
       contact: {
         name: 'SK Production',

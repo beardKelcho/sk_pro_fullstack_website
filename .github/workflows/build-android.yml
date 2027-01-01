@@ -26,6 +26,9 @@ jobs:
           cache: 'npm'
           cache-dependency-path: client/package-lock.json
 
+      - name: Verify shared product version
+        run: npm run release:check
+
       - name: Setup Java JDK (Android için)
         uses: actions/setup-java@v4
         with:
@@ -69,9 +72,18 @@ jobs:
         working-directory: ./client/android
         run: ./gradlew assembleDebug --no-daemon
 
-      - name: Rename debug APK
-        working-directory: ./client/android/app/build/outputs/apk/debug
-        run: mv app-debug.apk SK-Production.apk
+      - name: Verify packaged version and name staging APK
+        id: apk
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          build=$(node -p 'require("./package.json").mobileBuild')
+          cd client/android/app/build/outputs/apk/debug
+          package=$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging app-debug.apk | sed -n '1p')
+          grep -F "versionCode='$build'" <<< "$package"
+          grep -F "versionName='$version'" <<< "$package"
+          name="SK-Production-v$version-Android-staging-b$build-${GITHUB_SHA:0:7}"
+          mv app-debug.apk "$name.apk"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
 
       - name: Check staging availability
         id: staging
@@ -86,6 +98,7 @@ jobs:
         if: steps.staging.outputs.configured == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: SK-Production-Android-APK
-          path: client/android/app/build/outputs/apk/debug/SK-Production.apk
+          name: ${{ steps.apk.outputs.name }}
+          path: client/android/app/build/outputs/apk/debug/${{ steps.apk.outputs.name }}.apk
+          if-no-files-found: error
           retention-days: 30

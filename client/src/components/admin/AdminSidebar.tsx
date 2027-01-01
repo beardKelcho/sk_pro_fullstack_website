@@ -405,7 +405,7 @@ export default function AdminSidebar({ collapsed, onToggleCollapse }: AdminSideb
       {/* Footer menü öğeleri */}
       <div className="p-3 mt-auto border-t border-white/20 dark:border-white/10 relative z-10">
         <div className="text-center text-sm font-bold text-red-600 dark:text-red-500 mb-3 border-b border-red-200 dark:border-red-900/50 pb-3 uppercase bg-red-50 dark:bg-red-900/20 p-2 rounded tracking-widest border-2 border-red-500 shadow-md">
-          Sürüm: v{process.env.NEXT_PUBLIC_APP_VERSION || 'Belirsiz'}
+          {process.env.NEXT_PUBLIC_STAGING ? 'Test sürümü' : 'Sürüm'}: v{process.env.NEXT_PUBLIC_APP_VERSION || 'Belirsiz'}
         </div>
         <button
           onClick={() => { void logout().catch(() => toast.error('Çıkış yapılamadı. Lütfen tekrar deneyin.')); }}

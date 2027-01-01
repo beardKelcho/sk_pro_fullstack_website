@@ -1,4 +1,5 @@
 import express from 'express';
+import { version } from '../../package.json';
 import authRoutes from './auth.routes';
 import inventoryRoutes from './inventory.routes';
 import projectRoutes from './project.routes';
@@ -60,7 +61,7 @@ router.get('/', (req, res) => {
   res.status(200).json({
     status: 'success',
     message: 'SK Production API',
-    version: '1.0.1', // Bumped for deployment verification
+    version,
   });
 });
 
@@ -136,6 +137,7 @@ router.get('/readyz', async (_req, res) => {
       database: 'connected',
       ...(process.env.APP_ENV === 'staging' && {
         environment: 'staging',
+        version,
         commit: process.env.RENDER_GIT_COMMIT,
         storage: stagingStorageReady() ? 'verified' : 'unverified',
         webPush: Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY),

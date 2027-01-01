@@ -67,6 +67,8 @@
 
 ### 4. İlk Deployment
 
+Önce [ortak sürümü ve yayın adımlarını](./SURUMLER.md) kontrol edin. Aşağıdaki komut canlı ortamı değiştirir. Masaüstü dağıtımı için canlı doğrulamasından sonra ürün etiketi ayrıca gönderilir.
+
 ```bash
 # Production'a deploy et
 npm run deploy:production

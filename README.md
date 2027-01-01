@@ -1,6 +1,6 @@
 # SK Production - Web Sitesi ve Admin Paneli
 
-> **Web sürümü**: 22.1.4
+> [Ortak ürün sürümü ve yayın adımları](./docs/SURUMLER.md) · [Bu daldaki sürüm](./package.json) · [Son yayımlanan sürüm](https://github.com/beardKelcho/sk_pro_fullstack_website/releases/latest)
 >
 > [14 Aralık 2026 düzeltme ve test raporu](./docs/audits/2026-12-12/DUZELTME_DURUMU.md)
 

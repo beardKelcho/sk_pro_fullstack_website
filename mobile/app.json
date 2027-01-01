@@ -3,7 +3,7 @@
     "name": "SK Production",
     "slug": "skproduction",
     "scheme": "skproduction",
-    "version": "0.1.0",
+    "version": "22.2.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "splash": {
@@ -14,12 +14,14 @@
       "**/*"
     ],
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "buildNumber": "2"
     },
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#0B1220"
-      }
+      },
+      "versionCode": 2
     },
     "extra": {
       "apiUrl": "${EXPO_PUBLIC_API_URL}"

@@ -27,6 +27,9 @@ jobs:
           cache: 'npm'
           cache-dependency-path: '**/package-lock.json'
 
+      - name: Verify shared product version
+        run: npm run release:check
+
       - name: Install Server Dependencies
         working-directory: ./server
         run: npm install --legacy-peer-deps
@@ -124,13 +127,10 @@ jobs:
             curl -X POST "$DEPLOY_HOOK"
           fi
       
-      - name: Create Release Tag
+      - name: Record deployment without publishing a desktop release
         run: |
-          git config user.name "GitHub Actions"
-          git config user.email "actions@github.com"
-          git tag -a "v$(date +%Y.%m.%d)-${{ github.sha }}" -m "Deploy"
-          git push origin --tags
-        continue-on-error: true
+          version=$(node -p 'require("./package.json").version')
+          echo "SK Production v$version · $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Notification
         run: echo "🚀 Production deployment triggered"

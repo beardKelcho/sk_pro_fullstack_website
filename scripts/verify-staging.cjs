@@ -1,6 +1,7 @@
 const { execFileSync } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 const config = require('../client/staging.json');
+const { version } = require('../package.json');
 const settings = require('../client/staging.cjs');
 
 function github(path) {
@@ -21,7 +22,7 @@ async function apiReady(sha, { frontend, backend }, request = fetch) {
       response.headers.get('access-control-allow-credentials') !== 'true') return false;
   const health = await response.json();
   return health.status === 'ready' && health.environment === 'staging' &&
-    health.database === 'connected' && health.commit === sha &&
+    health.database === 'connected' && health.commit === sha && health.version === version &&
     health.storage === 'verified' && health.webPush === true;
 }
 

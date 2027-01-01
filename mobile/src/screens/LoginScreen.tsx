@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import Constants from 'expo-constants';
 import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { API_BASE_URL } from '../api/http';
@@ -32,7 +33,9 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>SK Production</Text>
-      <Text style={styles.subtitle}>Mobil Panel (MVP)</Text>
+      <Text style={styles.subtitle}>
+        Mobil Panel{Constants.expoConfig?.version && ` · v${Constants.expoConfig.version}`}
+      </Text>
 
       <View style={styles.card}>
         <Text style={styles.label}>E-posta / Telefon</Text>

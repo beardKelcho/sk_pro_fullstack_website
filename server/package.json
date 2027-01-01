@@ -1,6 +1,6 @@
 {
   "name": "skproduction-server",
-  "version": "1.0.0",
+  "version": "22.2.0",
   "main": "dist/index.js",
   "scripts": {
     "start": "node dist/index.js",

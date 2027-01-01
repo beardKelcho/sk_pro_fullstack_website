@@ -41,6 +41,7 @@ fi
 # develop'dan son değişiklikleri çek
 echo "📥 develop branch'inden son değişiklikler çekiliyor..."
 git pull origin develop
+npm run release:check
 
 # Test'leri çalıştır
 if [ -z "$SKIP_TESTS" ]; then
@@ -90,15 +91,13 @@ git pull origin main
 echo "🔀 develop branch'i main'e merge ediliyor..."
 git merge develop --no-ff -m "Merge develop into main for production deployment"
 
-# Version tag oluştur
-VERSION=$(date +%Y.%m.%d)-$(git rev-parse --short HEAD)
-echo "🏷️  Version tag oluşturuluyor: v$VERSION"
-git tag -a "v$VERSION" -m "Production deployment: $VERSION"
+# Ürün etiketi ancak canlı doğrulamasından sonra ayrıca yayınlanır.
+npm run release:check
+VERSION=$(node -p 'require("./package.json").version')
 
 # Push
 echo "📤 main branch'ine push ediliyor..."
-git push origin main
-git push origin --tags
+git push --no-follow-tags origin refs/heads/main:refs/heads/main
 
 echo ""
 echo "✅ Production deployment tamamlandı!"

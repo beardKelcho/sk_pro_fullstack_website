@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import type Quill from 'quill';
 import 'quill/dist/quill.snow.css';
 
@@ -24,11 +24,13 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
   const latest = useRef({ value, onChange, disabled });
   const lastHtml = useRef('');
 
-  useEffect(() => {
+  // Reconcile before the next keystroke. Reapplying an earlier value to
+  // Quill after paint resets the selection while the user is still typing.
+  useLayoutEffect(() => {
     latest.current = { value, onChange, disabled };
     const instance = editor.current;
     if (!instance) return;
-    instance.enable(!disabled);
+    if (instance.isEnabled() !== !disabled) instance.enable(!disabled);
     if (value !== lastHtml.current) {
       lastHtml.current = value;
       instance.setContents(instance.clipboard.convert({ html: value }), 'silent');

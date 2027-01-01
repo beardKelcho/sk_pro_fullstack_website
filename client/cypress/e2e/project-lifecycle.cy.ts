@@ -116,7 +116,8 @@ describe('Gerçek proje kaydı', { scrollBehavior: 'center' }, () => {
       cy.intercept('POST','**/api/comments').as('comment');
       cy.intercept('DELETE','**/api/comments/*').as('removeComment');
       cy.contains('button','Yorumlar').click();
-      cy.get('.ql-editor').type('Deneme yorumu');
+      cy.get('.ql-editor').click().should('have.focus').type('Deneme yorumu');
+      cy.get('.ql-editor').should('have.text', 'Deneme yorumu');
       cy.contains('button','Yorum Ekle').click();
       cy.wait('@comment').its('response.statusCode').should('eq',201);
       cy.reload();

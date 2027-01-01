@@ -108,12 +108,19 @@ describe('Bakım yaşam döngüsü', () => {
       cy.location('pathname').should('include', '/projects/add');
       cy.request(`${api}/qr-codes/${_id}`).its('body.scanHistory').should('have.length', 1);
       // Supply a real encoded label as a video stream without requesting a device camera.
+      cy.intercept('GET', '**/api/inventory/items*').as('projectInventory');
       cy.visit('/admin/projects/add');
+      cy.wait('@projectInventory').its('response.statusCode').should('be.oneOf', [200, 304]);
+      cy.contains('button', 'Kamera').click();
+      cy.contains('h2', 'QR Kod Tarama').should('be.visible');
       const checkStopped = useLabelCamera(response?.body.qrImage);
       cy.intercept('POST', '**/api/qr-codes/scan').as('cameraScan');
-      cy.contains('button', 'Kamera').click();
       cy.contains('button', 'Kamerayı Başlat').click();
-      cy.wait('@cameraScan', { requestTimeout: 15000 }).its('response.statusCode').should('eq', 200);
+      cy.wait('@cameraScan', { requestTimeout: 15000 }).then(({ request, response: scan }) => {
+        expect(request.body.qrContent).to.eq(code);
+        expect(scan?.statusCode).to.eq(200);
+        expect(scan?.body.relatedItem._id).to.eq(equipmentId);
+      });
       cy.contains('Seçilenler (1)').should('be.visible');
       cy.contains('QR Kod Tarama').should('not.exist');
       checkStopped();
